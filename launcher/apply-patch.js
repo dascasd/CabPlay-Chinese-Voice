@@ -217,16 +217,9 @@ function getFile(a, rel) {
 }
 
 // 用「原 asar 的目录结构 + 被替换的文件内容」重新打包，保留 unpacked / link / integrity
-function packAsar(a, replacement, additions) {
+function packAsar(a, replacement) {
   const order = [];
   let offset = 0;
-  // 按目录分组待新增的文件：'ui' -> Map('amap-lane.js' -> Buffer)
-  const newByDir = new Map();
-  for (const [rel, buf] of (additions || new Map())) {
-    const dir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
-    if (!newByDir.has(dir)) newByDir.set(dir, new Map());
-    newByDir.get(dir).set(rel.slice(rel.lastIndexOf('/') + 1), buf);
-  }
   function walk(node, rel) {
     const out = {};
     for (const [name, e] of Object.entries(node.files || {})) {
@@ -253,17 +246,6 @@ function packAsar(a, replacement, additions) {
       offset += buf.length;
       order.push(buf);
     }
-    // 需要新增到这个目录的文件（如 ui/amap-lane.js）
-    const dirKey = rel.replace(/^\/+/, '');
-    const extra = newByDir.get(dirKey);
-    if (extra) {
-      for (const [name, buf] of extra) {
-        if (out[name]) continue;
-        out[name] = { size: buf.length, offset: String(offset) };
-        offset += buf.length;
-        order.push(buf);
-      }
-    }
     return out;
   }
   const header = { files: walk(a.header, '') };
@@ -284,11 +266,9 @@ function packAsar(a, replacement, additions) {
 // 补丁定义
 // ---------------------------------------------------------------------------
 const P = [];
-const ADD = []; // 需要新增进 asar 的文件 { file, dataFile }
 function block(file, from, to, dataFile) { P.push({ file: file, kind: 'block', from: [].concat(from), to: [].concat(to), dataFile: dataFile }); }
 function insert(file, anchor, pos, dataFile) { P.push({ file: file, kind: 'insert', anchor: anchor, pos: pos, dataFile: dataFile }); }
 function replace(file, from, to) { P.push({ file: file, kind: 'replace', from: from, to: to, dataFile: /\.txt$/.test(to) ? to : null }); }
-function addFile(file, dataFile) { ADD.push({ file: file, dataFile: dataFile }); }
 
 block('ui/app.js', '  function speak(text, onEnd0, {', '  function speakIn(lang, text, token, play, onEnd) {', 'speak.txt');
 block('ui/app.js', '  let lastFirstTurn = null;', '  // ------------------------------------------------------------------ Video (YouTube, Twitch)', 'announceTurn.txt');
@@ -306,16 +286,6 @@ insert('ui/i18n-zh.js', '  const SENTENCES = [', 'after', 'i18n-sent-zh.txt');
 insert('ui/i18n-zh-hant.js', 'window.CarI18nZhHant = function (translate) {', 'after', 'lanehelpers-hant.txt');
 insert('ui/i18n-zh-hant.js', '    "Bitte rechts einordnen.":', 'after', 'i18n-exact-hant.txt');
 insert('ui/i18n-zh-hant.js', '  const SENTENCES = [', 'after', 'i18n-sent-hant.txt');
-
-// ---- 高德风格车道级导航：把「辅助驾驶」右侧的场景换成我们自己的页面 ----------------
-// 只改一处 iframe 地址，不碰 382 KB 的 cluster.js：新页面说同一套 postMessage 协议。
-replace('ui/app.js',
-  'src="cluster.html?${escape(assistSceneQuery())}"',
-  'src="amap-lane.html?${escape(assistSceneQuery())}"');
-// 打开辅助驾驶就直接是全屏车道视图（原先默认「左地图 + 右场景」）
-replace('ui/defaults.js', "assistLayout: 'split',", "assistLayout: 'scene',");
-addFile('ui/amap-lane.html', 'add/amap-lane.html');
-addFile('ui/amap-lane.js', 'add/amap-lane.js');
 
 // 补丁数据一律按 LF 处理。
 // 否则 Git 在 Windows 上检出成 CRLF 时，asm 内容（已归一化为 LF）永远匹配不上，
@@ -456,18 +426,6 @@ async function main() {
     if (r.changed) { changedCount++; changedFiles[p.file] = true; }
   }
 
-  // 需要新增进 asar 的文件：已经存在就跳过
-  const additions = new Map();
-  for (const spec of ADD) {
-    try {
-      if (getFile(a, spec.file)) continue; // 已加过
-      additions.set(spec.file, fs.readFileSync(path.join(PATCH_DIR, spec.dataFile)));
-      changedCount++;
-    } catch (e) {
-      failed.push(spec.file + '（读取新增文件失败）: ' + e.message);
-    }
-  }
-
   if (failed.length) {
     console.error('补丁失败 ' + failed.length + ' 处:');
     for (const f of failed) console.error('  ' + f);
@@ -487,15 +445,14 @@ async function main() {
   }
 
   if (dryRun) {
-    console.log('将修改 ' + changedCount + ' 处（dry-run，未写盘）: ' +
-      Object.keys(changedFiles).concat(Array.from(additions.keys())).join(', '));
+    console.log('将修改 ' + changedCount + ' 处（dry-run，未写盘）: ' + Object.keys(changedFiles).join(', '));
     process.exit(0);
   }
 
   // 组装新 asar
   const replacement = {};
   for (const f of Object.keys(texts)) replacement[f] = Buffer.from(texts[f], 'utf8');
-  const out = packAsar(a, replacement, additions);
+  const out = packAsar(a, replacement);
 
   // 写盘前自检：新 asar 必须能被解析、版本一致、中文标记在
   try {
@@ -504,7 +461,6 @@ async function main() {
     if (pv !== ver) throw new Error('版本不一致 ' + pv + ' != ' + ver);
     if (!isPatchedFile(out)) throw new Error('补丁标记缺失');
     if (!getFile(v, 'ui/app.js')) throw new Error('ui/app.js 丢失');
-    for (const rel of additions.keys()) if (!getFile(v, rel)) throw new Error(rel + ' 未写入');
   } catch (e) {
     console.error('自检失败，已放弃写盘（原有文件未改动）: ' + e.message);
     process.exit(9);
