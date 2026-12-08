@@ -287,6 +287,25 @@ insert('ui/i18n-zh-hant.js', 'window.CarI18nZhHant = function (translate) {', 'a
 insert('ui/i18n-zh-hant.js', '    "Bitte rechts einordnen.":', 'after', 'i18n-exact-hant.txt');
 insert('ui/i18n-zh-hant.js', '  const SENTENCES = [', 'after', 'i18n-sent-hant.txt');
 
+// ---- 高德配色：只换颜色表，不动任何逻辑 ------------------------------------
+// 规划车道 / 路线带（原来是 Apple 蓝 10,132,255）
+replace('ui/cluster.js', "const laneRGB = () => '10, 132, 255';", "const laneRGB = () => '47, 128, 255';");
+// 周围车辆 / 前车 / 规划路径 / 自己 / 警告
+replace('ui/cluster.js',
+  '    dark: { other: [174, 178, 188], lead: [92, 144, 232], path: [138, 168, 222], own: [236, 238, 243], warn: [236, 84, 76] },',
+  '    dark: { other: [206, 214, 228], lead: [64, 140, 255], path: [110, 165, 255], own: [248, 250, 253], warn: [255, 69, 71] },');
+replace('ui/cluster.js',
+  '    light: { other: [138, 144, 157], lead: [64, 118, 214], path: [110, 140, 200], own: [226, 229, 236], warn: [214, 62, 56] },',
+  '    light: { other: [150, 158, 172], lead: [40, 116, 240], path: [90, 140, 220], own: [250, 251, 253], warn: [230, 60, 62] },');
+// 路面 / 车道线 / 桥面 / 阴影（深色版：高德夜间底图 —— 路面是比背景亮的蓝灰，不是近黑）
+replace('ui/cluster.js',
+  "    dark: { asphalt: '44, 47, 55', line: '235, 235, 245', deck: 'rgba(104, 108, 122, 0.95)', shadow: 'rgba(0, 0, 0, 0.6)' },",
+  "    dark: { asphalt: '58, 66, 84', line: '240, 246, 255', deck: 'rgba(96, 108, 132, 0.95)', shadow: 'rgba(0, 0, 0, 0.6)' },");
+// 浅色版：高德日间底图（路面偏白、线条偏灰）
+replace('ui/cluster.js',
+  "    light: { asphalt: '204, 207, 214', line: '108, 112, 122', deck: 'rgba(222, 224, 230, 0.97)', shadow: 'rgba(60, 64, 76, 0.35)' },",
+  "    light: { asphalt: '222, 226, 232', line: '150, 158, 170', deck: 'rgba(232, 235, 240, 0.97)', shadow: 'rgba(60, 64, 76, 0.35)' },");
+
 // 补丁数据一律按 LF 处理。
 // 否则 Git 在 Windows 上检出成 CRLF 时，asm 内容（已归一化为 LF）永远匹配不上，
 // 第二次运行会误判成"锚点找不到 / 需要重新适配"。
