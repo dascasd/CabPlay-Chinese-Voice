@@ -487,7 +487,7 @@
         <div class="limit" data-bind="limit">–</div>
         <div class="speed"><span data-bind="speed">0</span><small>${spdUnit()}</small></div>
       </div>
-      <button class="ov compass glass" data-ov="compass" data-pos="${o.compass}" data-map-cmd="north" aria-label="Norden oben / Fahrtrichtung"><canvas data-compass></canvas></button>
+      <button class="ov compass glass" data-ov="compass" data-pos="${o.compass}"${free('compass')} data-map-cmd="north" aria-label="Norden oben / Fahrtrichtung"><canvas data-compass></canvas></button>
       ${controls}
     </div>`;
   }
@@ -745,6 +745,7 @@
     musicIcon: { auto: 'Nach laufender App', spotify: 'Spotify', apple: 'Apple Musik' },
     iconStyle: { color: 'Standard', dark: 'Dunkel', clear: 'Klar' }, // Namen wie bei Apple
     textScale: { small: 'Klein', normal: 'Normal', large: 'Groß', xlarge: 'Sehr groß' },
+    tabletFormat: { tablet: 'Passend zum Tablet', display: 'Passend zum Lkw-Display' },
     displayFormat: { auto: 'Automatisch', '16:9': '16:9', '16:10': '16:10', '4:3': '4:3', '5:4': '5:4', '2:1': '2:1 (breit)', '8:3': '8:3 (sehr breit)' },
     gamma: { off: 'Aus', light: 'Leicht', balanced: 'Ausgewogen (empfohlen)', dim: 'Gedämpft (helles Display)', strong: 'Stark', custom: 'Eigene Einstellung' },
     gammaValue: { 1.2: 'Sehr schwach (1,2)', 1.3: 'Schwach (1,3)', 1.4: '1,4', 1.5: '1,5', 1.6: 'Mittel (1,6)', 1.8: '1,8', 2: 'Kräftig (2,0)', 2.2: 'Sehr kräftig (2,2)' },
@@ -798,7 +799,7 @@
   }
   const TITLES = {
     mirrorTarget: 'Zeigen im', mapNextLimitStyle: 'Position', clusterDesign: 'Design', clusterAccent: 'Farbe', clusterBackground: 'Hintergrund', clusterTint: 'Hintergrundfarbe', clusterGauge: 'Instrumente', clusterBootStyle: 'Begrüßung', clusterCenter: 'Mitte', clusterFps: 'Bildrate', clusterArrows: 'Blinkerpfeile', clusterBlinkers: 'Blinker im Display', clusterWidgetMode: 'Wechsel', clusterDialRight: 'Rechts unten', clusterInfoStyle: 'Stil der Leiste', clusterFocus: 'Größer anzeigen',
-    displayFormat: 'Displayformat', keyboard: 'Tastatur', language: 'Sprache', units: 'Einheiten', clock: 'Uhrzeit', appearance: 'Darstellung', appearanceAuto: 'Automatisch', glassTint: 'Tönung', radarTolerance: 'Tempo-Warnung', gradeMin: 'Steigungen', glass: 'Liquid Glass', iconTheme: 'Symbol-Set', mapsIcon: 'Navi-Symbol', musicIcon: 'Musik-Symbol', iconStyle: 'Symbolstil', textScale: 'Textgröße', gamma: 'Bildkorrektur', mapTheme: 'Farbschema', volumeVoice: 'Sprachansagen', volumeAnnounce: 'Durchsagen im Bus', volumeAlerts: 'Warntöne', volumeSiri: 'Sprachbefehl-Töne', volumeVideo: 'Video', volumeRadio: 'Radio', gammaValue: 'Kontrast (Gamma)', whiteLevel: 'Weißpunkt',
+    displayFormat: 'Displayformat', tabletFormat: 'Bild bei Tablet', keyboard: 'Tastatur', language: 'Sprache', units: 'Einheiten', clock: 'Uhrzeit', appearance: 'Darstellung', appearanceAuto: 'Automatisch', glassTint: 'Tönung', radarTolerance: 'Tempo-Warnung', gradeMin: 'Steigungen', glass: 'Liquid Glass', iconTheme: 'Symbol-Set', mapsIcon: 'Navi-Symbol', musicIcon: 'Musik-Symbol', iconStyle: 'Symbolstil', textScale: 'Textgröße', gamma: 'Bildkorrektur', mapTheme: 'Farbschema', volumeVoice: 'Sprachansagen', volumeAnnounce: 'Durchsagen im Bus', volumeAlerts: 'Warntöne', volumeSiri: 'Sprachbefehl-Töne', volumeVideo: 'Video', volumeRadio: 'Radio', gammaValue: 'Kontrast (Gamma)', whiteLevel: 'Weißpunkt',
     sidebar: 'Position', sidebarCount: 'Anzahl Apps', phoneBattery: 'Handy-Akku', logoStore: 'Logos', phoneSignal: 'Mobilfunk', musicArt: 'Musik-Ansicht', dispatcher: 'Disponent', mirrorView: 'Spiegel', mirrorFps: 'Bildrate', voiceName: 'Stimme', voiceLang: 'Sprache der Ansagen', voiceZh: 'Chinesische Stimme', sidebarMode: 'Apps in der Seitenleiste', iconSize: 'Symbolgröße', startScreen: 'Startbildschirm',
     mapStyle: 'Kartenstil', mapFps: 'Bildrate der Karte', mapTruckSize: 'Truck-Symbol', 'overlays.banner': 'Abbiegehinweis', 'overlays.eta': 'Ankunftszeit', 'overlays.speed': 'Tempo-Anzeige',
     'overlays.compass': 'Kompass', 'dashboard.0': 'Großes Widget', 'dashboard.1': 'Widget oben', 'dashboard.2': 'Widget unten',
@@ -1225,6 +1226,10 @@
         return {
           title: 'Display im Truck',
           body: group([choiceRow('displayFormat', 'display', 'orange')], displayFormatNote())
+            // Zubehör-Tablet (YTHQ u. ä.) zeigt das Navi: Tablet und Lkw-Display teilen sich ein Bild – nur eines passt genau
+            + (telemetry?.navTablet || settings.tabletFormat !== 'tablet'
+              ? group([choiceRow('tabletFormat', 'display', 'blue')], 'Ein Tablet im Cockpit zeigt dasselbe Bild wie das Display im Lkw. Beide haben ein anderes Format – wähle, welches genau passen soll. Ohne Tablet gilt wieder das Format des Lkw-Displays.')
+              : '')
             + displayAreaGroup()
             + group([
               choiceRow('gamma', 'display', 'teal', 'Bildkorrektur im Truck'),
@@ -1276,7 +1281,7 @@
             // dort steht statt der Auswahl „Fest wie im Stil“
             + `<p class="group-title">Auf der Karte</p>` + group([
               ...[['banner', 'turn-turn', 'green'], ['eta', 'clock', 'green'], ['speed', 'truck', 'red'], ['compass', 'maps', 'gray']].map(([k, icon, color]) => {
-                const fixed = { apple: ['eta', 'speed'], google: ['banner', 'eta', 'speed', 'compass'] }[settings.mapStyle] || [];
+                const fixed = { apple: ['eta', 'speed', 'compass'], google: ['banner', 'eta', 'speed', 'compass'] }[settings.mapStyle] || [];
                 if (!fixed.includes(k)) return choiceRow(`overlays.${k}`, icon, color);
                 // Kompass gibt es bei Google gar nicht – sonst fest, aber ausblendbar (Ausblenden wirkt in jedem Stil)
                 if (settings.mapStyle === 'google' && k === 'compass') return infoRow(TITLES[`overlays.${k}`], 'Aus wie bei Google', icon, color);
@@ -3217,9 +3222,10 @@
     document.body.classList.toggle('glass-clear', t < 0.35);
   }
   function render() {
-    // Sprache (?lang=en nur zum Testen). Zurück auf Deutsch: kurz neu laden, damit auch feste Texte wieder deutsch sind
-    const wasEnglish = CarI18n.lang === 'en';
-    if (CarI18n.setLanguage(params.get('lang') || CarI18n.resolve(settings.language)) && wasEnglish) setTimeout(() => location.reload(), 400);
+    // Sprache (?lang=en nur zum Testen). Übersetzt wird immer vom deutschen Text aus – von einer Fremdsprache weg (zurück
+    // auf Deutsch oder in eine andere) kurz neu laden, sonst blieben feste Texte (Standby, Browser-Leiste …) in der alten
+    const wasForeign = CarI18n.lang !== 'de';
+    if (CarI18n.setLanguage(params.get('lang') || CarI18n.resolve(settings.language)) && wasForeign) setTimeout(() => location.reload(), 400);
     shell.classList.toggle('sidebar-right', settings.sidebar === 'right');
     shell.classList.toggle('sidebar-top', settings.sidebar === 'top'); // Leiste oben/unten: eigene Zeile (03-ios-stil.css)
     shell.classList.toggle('sidebar-bottom', settings.sidebar === 'bottom');
@@ -3278,20 +3284,6 @@
     restoreView(view); // zuletzt: erst jetzt sind die Listen wieder gefüllt
   }
 
-  // Seitenpunkte (Widget-Seite, Dashboard) kurz zeigen – wie CarPlay nach dem Wischen, dann weich ausblenden
-  let dotsTimer = 0;
-  function flashPageDots() {
-    const sec = stage.querySelector(`.screen[data-screen="${screen}"]`);
-    if (!sec) return;
-    for (const el of stage.querySelectorAll('.screen.dots-show')) if (el !== sec) el.classList.remove('dots-show');
-    sec.classList.add('dots-show');
-    clearTimeout(dotsTimer);
-    dotsTimer = setTimeout(() => sec.classList.remove('dots-show'), 1600);
-  }
-  document.addEventListener('pointerdown', (e) => {
-    if ((screen === 'widgets' || screen === 'dashboard') && e.target instanceof Element && e.target.closest('.screen.active') && !e.target.closest('.map-card')) flashPageDots();
-  });
-
   // Seite gleitet beim Wischen herein (left = kommt von rechts)
   function slideIn(el, from) {
     if (!el) return;
@@ -3331,7 +3323,6 @@
     for (const s of stage.querySelectorAll('.screen')) s.classList.toggle('active', s.dataset.screen === id);
     shell.dataset.screen = id; // App-Hintergrund (unscharfes Hintergrundbild) wie iOS-26-CarPlay
     if (slide) slideIn(stage.querySelector(`.screen[data-screen="${id}"]`), slide);
-    if (id === 'widgets' || id === 'dashboard') flashPageDots();
     rememberRecent(id, quiet);
     renderSidebar();
     if (id === 'stops' || id === 'logbook' || id === 'messages' || id === 'calendar') renderLists();
@@ -3535,16 +3526,19 @@
     // Sättigung 6 – fast die halbe Höhe ist gewölbt, das Glas ist dick, die Brechung sitzt dicht an der Kante
     glass: { surface: 'convex', bezel: 29 / 63, thick: 90 / 63, maxBezel: 30, n: 1.3, ratio: 1, sat: 6 },
     // Schalter-Knopf 146×92: Wölbung 19, Dicke 47, Lippe, gedrückt 0,9, Sättigung 6
-    switch: { surface: 'lip', bezel: 19 / 92, thick: 47 / 92, maxBezel: 40, n: 1.5, ratio: 0.9, sat: 6, zoom: 0.06 },
+    switch: { surface: 'lip', bezel: 19 / 92, thick: 47 / 92, maxBezel: 40, n: 1.5, ratio: 0.9, sat: 6, zoom: 0.06, disp: 1 },
     // App-Symbol im Stil „Klar“: wie Glas, Wölbung ein Viertel der Kante
     icon: { surface: 'convex', bezel: 0.25, thick: 0.75, maxBezel: 24, n: 1.3, ratio: 0.8, sat: 5 },
     // gleitende Auswahl in Leisten (03c): wie Glas, aber schwächer – sonst holt die Kante die Beschriftung sichtbar über
     // und unter die Leiste
-    seg: { surface: 'convex', bezel: 29 / 63, thick: 90 / 63, maxBezel: 24, n: 1.3, ratio: 0.5, sat: 6, zoom: 0.1 },
+    seg: { surface: 'convex', bezel: 29 / 63, thick: 90 / 63, maxBezel: 24, n: 1.3, ratio: 0.5, sat: 6, zoom: 0.1, disp: 0.8 },
     // Regler-Knopf 90×60: Wölbung 16, Dicke 80, n 1,45, gezogen 0,9, Sättigung 7
-    range: { surface: 'convex', bezel: 16 / 60, thick: 80 / 60, maxBezel: 40, n: 1.45, ratio: 0.9, sat: 7, zoom: 0.14 },
+    range: { surface: 'convex', bezel: 16 / 60, thick: 80 / 60, maxBezel: 40, n: 1.45, ratio: 0.9, sat: 7, zoom: 0.14, disp: 1 },
     // zoom: Vergrößerung des Inhalts darunter (kube.io Lupe: zweite, lineare Verschiebungskarte vor der Kantenbrechung) –
     // wie bei iOS wirkt unter gehobenen Knöpfen und der gleitenden Auswahl alles ein Stück größer
+    // disp: Farbaufspaltung an der Kante (nur Linsen, die während der Bedienung erscheinen): Blau wird stärker gebrochen als
+    // Rot, an stark gebogenen Stellen bekommt der Hintergrund feine Farbsäume wie Licht durch einen Wassertropfen
+    // (nach zakisheriff/Liquid-Glass engine/refraction.ts: Spreizung 0,16 × Stärke, gelesen 27.11.)
   };
 
   // Versatz je Abstand zur Kante (kube.io calculateDisplacementMap): senkrechter Strahl trifft die gewölbte Oberfläche,
@@ -3623,9 +3617,11 @@
     return c.toDataURL();
   }
 
-  // Lichtkante je Form (kube.io lib/specular.ts): nur die äußersten ~2 px, Stärke |n·L| × Halbkreis-Profil, Deckkraft
-  // quadratisch – hell, wo die Kante zum Licht (oben links) bzw. davon weg (unten rechts) zeigt, an den Seiten kaum.
-  // Weißes Bild mit Deckkraft; im Filter Maske für die farbige Kante, im CSS (::before) der weiße Glanz
+  // Lichtkante je Form wie Liquid Glass (Modell nach zakisheriff/Liquid-Glass engine/refraction.ts, gelesen 27.11.; Profil
+  // der Haarlinie nach kube.io lib/specular.ts): Licht fällt diagonal von oben links; die Kante leuchtet in BEIDEN
+  // diagonalen Ecken (direkt und innen gespiegelt, gegenüber schwächer), an den Seiten nur ein Rest. Dazu ein schwacher
+  // Schein nach innen (dickes Glas) und ein feiner Farbsaum: der Farbton wandert mit der Kantenrichtung (wie Licht durch
+  // einen Wassertropfen). Bild mit Deckkraft; im Filter Maske für die farbige Kante, im CSS (::before) der Glanz
   function specMap(w, h, r) {
     const c = document.createElement('canvas');
     c.width = w;
@@ -3634,20 +3630,29 @@
     const img = ctx.createImageData(w, h);
     const d = img.data;
     const R = Math.min(Math.max(r, 6), w / 2, h / 2);
-    const lx = -0.5, ly = -0.866; // Licht von oben, leicht links (kube.io: 60° zur Waagerechten)
+    const glow = Math.max(3, Math.min(16, Math.min(w, h) * 0.2) * 0.55); // Schein nach innen: 14 % über ~55 % der Wölbung
+    const FRINGE = 0.1; // Stärke des Farbsaums (zakisheriff: 0,14 bei Linsen) – zart, sonst wirkt die Kante bunt
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const px = x + 0.5 - w / 2, py = y + 0.5 - h / 2;
         const inside = -glassSdf(w, h, px, py, r);
-        if (inside >= 2 || inside < -1) continue;
+        if (inside >= Math.max(2, glow * 2.2) || inside < -1) continue;
         const aa = inside >= 0 ? 1 : 1 + inside;
         const t = 1 - Math.max(0, inside);
         const [nx, ny] = glassNormal(w, h, px, py, R);
-        const dot = nx * lx + ny * ly;
-        const coef = Math.abs(dot) * (dot > 0 ? 1 : 0.7) * Math.sqrt(Math.max(0, 1 - t * t)); // abgewandte Seite schwächer (wie iOS)
+        // zur Lichtquelle oben links gewandt (> 0) bzw. davon weg (< 0); Ecken am hellsten (Potenz 2,2)
+        const facing = -(nx + ny) * Math.SQRT1_2;
+        const light = 0.12 + 0.88 * Math.abs(facing) ** 2.2 * (facing > 0 ? 1 : 0.62);
+        const line = Math.sqrt(Math.max(0, 1 - t * t)); // Haarlinie an der äußersten Kante
+        const inner = Math.exp(-((Math.max(0, inside) / glow) ** 2)) * 0.14;
+        const a = Math.min(1, (line * 0.95 + inner) * light * 1.1 * aa);
+        // Farbsaum: Farbton je Kantenrichtung, ganz leicht (Weiß bleibt vorherrschend)
+        const hue = Math.atan2(ny, nx);
         const i = (y * w + x) * 4;
-        d[i] = 255; d[i + 1] = 255; d[i + 2] = 255;
-        d[i + 3] = Math.round(255 * Math.min(1, Math.pow(coef, 2.6) * 1.15 * aa + 0.05 * aa * Math.sqrt(Math.max(0, 1 - t * t)))); // steiler als kube (Seiten dunkler wie iOS) + Hauch Grundlinie
+        d[i] = Math.round(255 * (1 - FRINGE + FRINGE * (0.5 + 0.5 * Math.cos(hue))));
+        d[i + 1] = Math.round(255 * (1 - FRINGE + FRINGE * (0.5 + 0.5 * Math.cos(hue - 2.1))));
+        d[i + 2] = Math.round(255 * (1 - FRINGE + FRINGE * (0.5 + 0.5 * Math.cos(hue + 2.1))));
+        d[i + 3] = Math.round(255 * a);
       }
     }
     ctx.putImageData(img, 0, 0);
@@ -3726,7 +3731,7 @@
       ${g.zoom ? `<feImage href="${magnifyMap(w, h)}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="zoomMap"/>
       <feDisplacementMap in="SourceGraphic" in2="zoomMap" scale="${(2 * g.zoom * Math.max(w, h) / 2).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="zoomed"/>` : ''}
       <feImage href="${lensMap(w, h, r, bezel, prof)}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="lens"/>
-      <feDisplacementMap in="${g.zoom ? 'zoomed' : 'SourceGraphic'}" in2="lens" scale="${(prof.max * g.ratio).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="bent"/>
+      ${lensBend(g.zoom ? 'zoomed' : 'SourceGraphic', prof.max * g.ratio, g.disp || 0)}
       <feColorMatrix in="bent" type="saturate" values="${g.sat}" result="vivid"/>
       <feImage href="${specData(w, h, r)}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="rim"/>
       <feComposite in="vivid" in2="rim" operator="in" result="rimColor"/>
@@ -3734,6 +3739,23 @@
     </filter>`);
     lensFilters.set(key, id);
     return id;
+  }
+  // Brechung als Filter-Bausteine (Ergebnis „bent“). Mit Farbaufspaltung: je Farbkanal eine eigene Brechung (Rot schwächer,
+  // Blau stärker), Kanal herausgelöst und wieder addiert – dreimal so viel Arbeit, darum nur bei kleinen Linsen
+  function lensBend(input, scale, disp) {
+    const map = (s, result) => `<feDisplacementMap in="${input}" in2="lens" scale="${s.toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="${result}"/>`;
+    if (!disp) return map(scale, 'bent');
+    // Versatz zwischen den Farben höchstens ~1,5 px: bei großer Brechung (Schalter) wurden aus 16 % mehrere Pixel und die
+    // Kanten bekamen harte rote und gelbe Linien – bei Apple ist es nur ein feiner Saum
+    const spread = Math.min(0.16, 1.5 / Math.max(1, scale)) * disp;
+    const only = (inp, m, result) => `<feColorMatrix in="${inp}" type="matrix" values="${m} 0 0 0 1 0" result="${result}"/>`;
+    return [
+      map(scale * (1 - spread), 'rRay'), only('rRay', '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0 ', 'rOnly'),
+      map(scale, 'gRay'), only('gRay', '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0 ', 'gOnly'),
+      map(scale * (1 + spread), 'bRay'), only('bRay', '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0 ', 'bOnly'),
+      '<feComposite in="rOnly" in2="gOnly" operator="arithmetic" k2="1" k3="1" result="rg"/>',
+      '<feComposite in="rg" in2="bOnly" operator="arithmetic" k2="1" k3="1" result="bent"/>',
+    ].join('\n      ');
   }
   // Lichtkante als data:-Bild (für den Filter) bzw. als url(…) für CSS
   function specData(w, h, r) {
@@ -4333,7 +4355,9 @@
   };
   let wpEditCol = 0; // Einstellungen › Widgets: gewählter Stapel-Reiter
   // kleine Vorschau in den Einstellungen: das echte Widget verkleinert, ohne eigene Knöpfe (lebt mit den Daten mit)
-  const wpThumb = (t) => `<span class="wp-thumb"><span class="wp-thumb-in wp-w wp-${t}">${pageWidgetBody(t).replace(/ data-(focus|open|cmd|music-now)(="[^"]*")?/g, '')}</span></span>`;
+  // Vorschau ohne Bedienung; Knöpfe werden zu span – ein <button> in der Zeile (selbst ein <button>) zerriss sie
+  // beim Parsen, „Jetzt läuft“ ließ sich dann nicht hinzufügen
+  const wpThumb = (t) => `<span class="wp-thumb"><span class="wp-thumb-in wp-w wp-${t}">${pageWidgetBody(t).replace(/ data-(focus|open|cmd|music-now)(="[^"]*")?/g, '').replace(/<(\/?)button\b/g, '<$1span')}</span></span>`;
   // App-Abzeichen oben rechts im Musik-Widget wie bei Apple: weißer Kreis, Logo in der Farbe der Karte (nicht das bunte Icon)
   function musicBadge() {
     const apple = appTheme('music') === 'apple';
@@ -4432,7 +4456,7 @@
     }
   }
 
-  // Seitenpunkte für Widget-Seite, Dashboard und App-Seiten: Widgets (falls an), Dashboard (Quadrat), dann die App-Seiten
+  // Seitenpunkte für Widget-Seite, Dashboard und App-Seiten: Widgets (falls an), Dashboard, dann die App-Seiten – alle rund wie in CarPlay
   function pageDotsHtml(current) {
     const pages = homePages();
     const wp = wpOn() ? `<button data-open="widgets" class="wp-dot ${current === 'widgets' ? 'on' : ''}" aria-label="Widgets"></button>` : '';
@@ -5017,6 +5041,7 @@
     if (on === standby) return;
     standby = on;
     clearTimeout(standbyHint);
+    syncAssistScene(on ? '' : screen); // App „Assistenz“: unter der schwarzen Fläche nicht weiterrechnen (10c)
     if (on) {
       renderStandby();
       standbyEl.hidden = false;
@@ -7402,6 +7427,11 @@
       el.dataset.state = String(m.playing);
     }
     if (musicTab === 'lyrics' && !rebinding) loadLyrics();
+    else if (musicTab === 'lyrics') {
+      // Oberfläche neu aufgebaut (z. B. Einstellung geändert): geladenen Songtext wieder hinein, sonst blieb er leer
+      text('ly-title', media?.title ? `${media.title}${media.artist ? ` · ${media.artist}` : ''}` : '');
+      renderLyrics();
+    }
     if (has && !rebinding) {
       const key = `${m.title}|${m.artist}`;
       if (!history.length || history[0].key !== key) {
@@ -7984,7 +8014,7 @@
     laneAdviceNow = null;
     // Spielmaßstab messen: Spiel-Restkilometer / Weltmeter bis zum Ziel (nur bei längerer Strecke aussagekräftig)
     const navKm = num(telemetry?.navDistanceKm);
-    if (m && m.remaining > 3000 && navKm > 5) {
+    if (m && !m.gapAhead && m.remaining > 3000 && navKm > 5) { // mit Lücke voraus ist die Weltstrecke nur geschätzt
       const r = (navKm * 1000) / m.remaining;
       if (r > 1.5 && r < 40) worldScale += (r - worldScale) * 0.05;
     }
@@ -8323,7 +8353,7 @@
     drawClusterMap(speed, mapOptions); // Kombiinstrument, Design „Karte“ (10a-kombi.js)
     const current = pose.current();
     if (!drawn && current) CarMap.track(current.x, current.z);
-    if (!standby) for (const c of compasses) if (c.offsetParent) CarMap.drawCompass(c, current);
+    if (!standby) for (const c of compasses) if (c.offsetParent) CarMap.drawCompass(c, current, !!settings.mapNorth);
 
     // Langsame Anzeigen nur 4x pro Sekunde – jede Änderung zwingt Chromium zum Neumalen
     const now = performance.now();
@@ -8671,7 +8701,8 @@
       // gegen die Straßenrichtung: Seiten tauschen, Anfang und Ende auch
       return fwd ? [d0 + lane, d1 + lane] : [-(d1 - lane), -(d0 - lane)];
     });
-    const nodePoints = items.map((item) => lookup(BigInt(item.uid)));
+    // ungültige Kennung: Lücke statt Abbruch (sonst fehlte die Route, und dieselbe galt danach als „schon gesehen“)
+    const nodePoints = items.map((item, k) => (hex[k] ? lookup(BigInt(item.uid)) : null));
     const aheadOf = planLanes(hex, nodePoints, laneOf, branchOf);
     analyzeRoad(hex, nodePoints); // Grenzen und Steigungen (07b-strecke.js)
     // Spur der Linie und genaue Kurven durch Kreuzungen (07c-kurven.js); Linksverkehr aus den Spurdaten
@@ -13320,9 +13351,11 @@
       clearTimeout(timer);
       window.removeEventListener('pointermove', cancel, true);
       window.removeEventListener('pointerup', cancel, true);
+      window.removeEventListener('pointercancel', cancel, true);
     };
     window.addEventListener('pointermove', cancel, true);
     window.addEventListener('pointerup', cancel, true);
+    window.addEventListener('pointercancel', cancel, true); // Touch: Scrollen übernimmt den Finger – kein Sortieren ohne Finger
   }, true);
   window.addEventListener('pointermove', (e) => {
     if (!sortDrag) return;
@@ -13344,9 +13377,10 @@
     if (e.clientY < lr.top + 30) listEl.scrollTop -= 8;
     else if (e.clientY > lr.bottom - 30) listEl.scrollTop += 8;
   }, true);
-  window.addEventListener('pointerup', (e) => {
+  // Loslassen nicht anhalten: die übrige Bedienung (Ziehen zum Scrollen, 10-bedienung) muss es auch sehen – sonst
+  // scrollte danach schon das Bewegen der Maus; den Klick danach schluckt sortSwallowClick
+  window.addEventListener('pointerup', () => {
     if (!sortDrag) return;
-    e.stopPropagation();
     const { el, listEl } = sortDrag;
     sortDrag = null;
     el.classList.remove('sx-dragging');
@@ -13357,6 +13391,17 @@
     const shown = [...listEl.children].map((c) => c.dataset.sortId || c.dataset.id).filter(Boolean);
     const rest = sportOrdered().map((l) => l[0]).filter((id) => !shown.includes(id));
     changeSetting((s) => (s.sportsOrder = [...shown, ...rest]));
+    renderSport();
+    if (el.dataset.sortId) rerenderSettings();
+  }, true);
+  // abgebrochen (Touch vom System übernommen, Fenster verlassen): ohne Speichern zurück
+  window.addEventListener('pointercancel', () => {
+    if (!sortDrag) return;
+    const { el, listEl } = sortDrag;
+    sortDrag = null;
+    el.classList.remove('sx-dragging');
+    listEl.classList.remove('sx-sorting');
+    el.style.transform = '';
     renderSport();
     if (el.dataset.sortId) rerenderSettings();
   }, true);
@@ -13527,9 +13572,19 @@
     if (glass && glass !== el && !glass.hasAttribute('data-focus')) glass = null;
     glass = glass || el.querySelector(':scope > .glass');
     if (glass) {
+      // schnell zweimal getippt: das Zurückfedern des ersten Tipps darf den zweiten nicht abschneiden
+      clearTimeout(glass._unlitTimer);
+      glass.classList.remove('unlit');
       const r = glass.getBoundingClientRect();
       glass.style.setProperty('--tx', `${e.clientX - r.left}px`);
       glass.style.setProperty('--ty', `${e.clientY - r.top}px`);
+      // Vorwölben je nach Größe wie bei iOS: kleine runde Knöpfe deutlich (bis 22 %), breite Kapseln wenig (ab 7 %), mit der
+      // Maus etwas weniger als mit dem Finger (nach zakisheriff/Liquid-Glass engine/press.ts)
+      // Größe in Bezugspixeln (1 rem = 10 px wie auf dem 1280er-Display) – sonst wölbte derselbe Knopf im PC-Fenster anders
+      const remPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 10;
+      const ref = (remPx / 10) ** 2;
+      const grow = Math.min(0.22, Math.max(0.07, 9 / Math.sqrt(Math.max(1, (r.width * r.height) / ref)))) * (e.pointerType === 'mouse' ? 0.75 : 1);
+      glass.style.setProperty('--press-grow', grow.toFixed(3));
       glass.classList.add('lit');
     }
     const ac = new AbortController(); // beide Listener zusammen entfernen (once entfernt nur den, der feuert)
@@ -13538,7 +13593,7 @@
       if (glass?.classList.contains('lit')) {
         glass.classList.remove('lit');
         glass.classList.add('unlit'); // sanft zurück (Animation in 03-ios-stil.css)
-        setTimeout(() => glass.classList.remove('unlit'), 450);
+        glass._unlitTimer = setTimeout(() => glass.classList.remove('unlit'), 450);
       }
     }, 90));
     document.addEventListener('pointerup', release, { signal: ac.signal });
@@ -13629,8 +13684,13 @@
     else if (d.action === 'overlay-reset') {
       // Anzeigen auf der Karte wieder an ihre Plätze ab Werk (alle Stile), ausgeblendete bleiben aus
       changeSetting((s) => {
-        for (const k of Object.keys(catalog.DEFAULTS.overlays)) if (s.overlays[k] !== 'hidden') s.overlays[k] = catalog.DEFAULTS.overlays[k];
-        s.overlayFree = { banner: false, speed: false };
+        const reset = (layout) => {
+          for (const k of Object.keys(catalog.DEFAULTS.overlays)) if (layout.overlays[k] !== 'hidden') layout.overlays[k] = catalog.DEFAULTS.overlays[k];
+          layout.overlayFree = { banner: false, speed: false, eta: false, compass: false };
+        };
+        reset(s);
+        // auch die gemerkten Plätze der anderen Kartenstile – sonst kamen sie beim Stilwechsel zurück
+        for (const saved of Object.values(s.overlaysByStyle || {})) if (saved && saved.overlays) reset(saved);
       }, '[data-action="overlay-reset"]');
     }
     else if (d.action === 'dash-reset') {
@@ -14261,8 +14321,17 @@
 
   // Wischen (Maus/Touch): senkrecht im Stapel, waagerecht auf dem Home-Bildschirm
   let swipe = null;
+  // Klick nach Wischen/Ziehen schlucken – aber nur diesen: kommt keiner (echter Touch, losgelassen außerhalb), darf der
+  // nächste echte Tipp nicht verloren gehen (wie 03c-glas-leiste)
   let swallowClick = false;
+  let swallowTimer = 0;
+  const swallowSwipeClick = () => {
+    swallowClick = true;
+    clearTimeout(swallowTimer);
+    swallowTimer = setTimeout(() => (swallowClick = false), 1000);
+  };
   document.addEventListener('pointerdown', (e) => {
+    swallowClick = false;
     if (editor.editing || !(e.target instanceof Element)) return;
     const stack = e.target.closest('[data-stack]');
     const home = screen === 'home' ? e.target.closest('[data-screen="home"]') : null;
@@ -14279,25 +14348,25 @@
     if (swipe.stack && Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(dx)) {
       const slot = Number(swipe.stack.dataset.stack);
       setStack(slot, stackIndex[slot] + (dy < 0 ? 1 : -1));
-      swallowClick = true;
+      swallowSwipeClick();
     } else if (swipe.home && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) {
       setHomePage(homePage + (dx < 0 ? 1 : -1));
-      swallowClick = true;
+      swallowSwipeClick();
     } else if (swipe.dash && dx < -60 && Math.abs(dx) > Math.abs(dy)) {
       homePage = 0;
       showScreen('home', { slide: 'left' });
       setHomePage(0, false);
-      swallowClick = true;
+      swallowSwipeClick();
     } else if (swipe.dash && dx > 60 && Math.abs(dx) > Math.abs(dy) && wpOn()) {
       showScreen('widgets', { slide: 'right' }); // links vom Dashboard: die Widget-Seite
-      swallowClick = true;
+      swallowSwipeClick();
     } else if (swipe.wpStack && Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(dx)) {
       const col = Number(swipe.wpStack.dataset.wpStack);
       setWpStack(col, (wpIndex[col] || 0) + (dy < 0 ? 1 : -1));
-      swallowClick = true;
+      swallowSwipeClick();
     } else if (swipe.wp && dx < -60 && Math.abs(dx) > Math.abs(dy)) {
       showScreen('dashboard', { slide: 'left' });
-      swallowClick = true;
+      swallowSwipeClick();
     }
     swipe = null;
   });
@@ -14314,6 +14383,7 @@
     }, 600);
   });
   document.addEventListener('pointerup', () => clearTimeout(homePressTimer));
+  document.addEventListener('pointercancel', () => clearTimeout(homePressTimer));
 
   // Ziehen zum Scrollen (Listen, Einstellungen, Mediathek) – Handy-Steuerung und Touch im Spiel schicken
   // Mausereignisse, und Ziehen mit der Maus scrollt in Chromium nicht. Mit Schwung wie auf dem iPhone.
@@ -14343,13 +14413,14 @@
     drag.lastY = e.clientY;
     drag.lastT = now;
   });
+  document.addEventListener('pointercancel', () => (drag = null, swipe = null));
   document.addEventListener('pointerup', () => {
     if (!drag) return;
     const { el, moved } = drag;
     let v = performance.now() - drag.lastT < 80 ? drag.v : 0;
     drag = null;
     if (!moved) return;
-    swallowClick = true;
+    swallowSwipeClick();
     // ausrollen lassen
     let last = performance.now();
     const step = (now) => {

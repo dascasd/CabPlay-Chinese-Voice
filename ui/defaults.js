@@ -114,6 +114,7 @@
     textScale: 'normal', // Größe der ganzen Oberfläche: small | normal | large | xlarge
     clusterAreas: {}, // Kombiinstrument: sichtbarer Bereich je Fahrzeug-ID { l, t, r, b } Rand in % (wie displayAreas)
     displayAreas: {}, // sichtbarer Bereich je Lkw-ID: { l, t, r, b } Rand in % (ältere Lkw zeigen nur einen Teil des Navi-Bilds)
+    tabletFormat: 'tablet', // Zubehör-Tablet (YTHQ) zeigt das Navi: tablet = Bild passend zum Tablet, display = zum Lkw-Display
     displayFormats: {}, // Displayformat je Lkw-ID ("scania.r": "4:3") – fehlt einer: automatisch (Spieldateien, sonst 16:9)
     mapZoom: 0,          // 0 = automatisch nach Tempo, 1 (nah) … 5 (weit)
     mapTilt: true,       // 3D-Ansicht (geneigt) statt 2D
@@ -286,7 +287,7 @@
     widgetPage: { on: true, smart: false, cols: 2, stacks: [['clock', 'date', 'music', 'forecast'], ['weather', 'messages', 'clockdigital', 'levels', 'sport'], ['music', 'sun', 'fuel', 'calendar']] },
     musicArt: 'right', // Cover rechts (CarPlay) oder links (Spotify)
     overlays: { banner: 'top-left', eta: 'bottom', speed: 'bottom-left', compass: 'top-right' },
-    overlayFree: { banner: false, speed: false }, // Kartenstil Google/Apple: eigene Position statt „fest wie im Original“
+    overlayFree: { banner: false, speed: false, eta: false, compass: false }, // Kartenstil Google/Apple: eigene Position statt „fest wie im Original“
     overlaysByStyle: {}, // gemerkte overlays/overlayFree je Kartenstil (beim Stilwechsel getauscht, Issue #9)
   };
 
@@ -557,6 +558,7 @@
         s.clusterAreas[id] = { l: v[0], t: v[1], r: v[2], b: v[3] };
       }
     }
+    s.tabletFormat = pick(src.tabletFormat, ['tablet', 'display'], s.tabletFormat);
     s.displayFormats = {};
     if (src.displayFormats && typeof src.displayFormats === 'object') {
       for (const [id, f] of Object.entries(src.displayFormats)) {
@@ -805,7 +807,8 @@
         compass: pick(o.compass, CORNERS, fallback.compass),
       };
     };
-    const cleanFree = (f) => ({ banner: bool(f.banner, false), speed: bool(f.speed, false) });
+    // alle Anzeigen, die ein Stil festlegen kann (Ankunft und Kompass fehlten: eine eigene Ecke ging beim Speichern verloren)
+    const cleanFree = (f) => ({ banner: bool(f.banner, false), speed: bool(f.speed, false), eta: bool(f.eta, false), compass: bool(f.compass, false) });
     if (src.overlays && typeof src.overlays === 'object') s.overlays = cleanOverlays(src.overlays, s.overlays);
     if (src.overlayFree && typeof src.overlayFree === 'object') s.overlayFree = cleanFree(src.overlayFree);
     // Positionen je Kartenstil (Issue #9): beim Wechsel des Stils gemerkt und wiederhergestellt (02-einstellungen.js)

@@ -182,11 +182,14 @@
     const n = routePoints.length;
     routeCum = new Float64Array(n);
     routeGrid = new Map();
+    // Lücken (unbekannte Knoten, z. B. aus Mods): mindestens die Luftlinie vom letzten bekannten Punkt zählen – mit 0 m
+    // waren alle Restdistanzen dahinter zu kurz (Ankunft, gelernter Maßstab der Spielkilometer, ETA zu Orten)
+    let known = null;
     for (let i = 0; i < n; i++) {
       const p = routePoints[i];
-      const prev = i > 0 ? routePoints[i - 1] : null;
-      routeCum[i] = i === 0 ? 0 : routeCum[i - 1] + (p && prev ? Math.hypot(p.x - prev.x, p.y - prev.y) : 0);
+      routeCum[i] = i === 0 ? 0 : routeCum[i - 1] + (p && known ? Math.hypot(p.x - known.x, p.y - known.y) : 0);
       if (!p) continue;
+      known = p;
       const key = `${Math.floor(p.x / ROUTE_CELL)}|${Math.floor(p.y / ROUTE_CELL)}`;
       if (!routeGrid.has(key)) routeGrid.set(key, []);
       routeGrid.get(key).push(i);
@@ -213,7 +216,9 @@
       const a = routePoints[lo];
       const c = routePoints[hi];
       let radius = Infinity;
-      if (a && c && lo < i && hi > i) {
+      let gap = false; // nie über eine Lücke hinweg messen (die Punkte lägen weit auseinander → falsche „enge Kurve“)
+      for (let k = lo; k <= hi && !gap; k++) gap = !routePoints[k];
+      if (a && c && lo < i && hi > i && !gap) {
         const ab = Math.hypot(b.x - a.x, b.y - a.y), bc = Math.hypot(c.x - b.x, c.y - b.y), ca = Math.hypot(a.x - c.x, a.y - c.y);
         const area2 = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
         if (area2 > 1e-6) radius = (ab * bc * ca) / (2 * area2);
@@ -230,6 +235,8 @@
   function prepareRouteCities() {
     routeCities = [];
     routePlaces = [];
+    routeSigns = []; // auch ohne Ortsdaten leeren – sonst galten die Wegweiser der vorigen Route
+    routeShields = [];
     if (!routePoints || !places) return;
     // Nächster Routenpunkt (jeder vierte, Manhattan-Abstand unter maxD) – über ein grobes Raster statt über alle Punkte:
     // bei langen Routen (Hunderttausende Punkte) mal Tausende Orte hing die Oberfläche sonst sekundenlang
@@ -942,7 +949,8 @@
       laneHint,
       laneNow, // { lane, own }: Spur des Trucks (0 = links) und Spuren seiner Fahrtrichtung – oder null
       remaining,
-      arriving: !turns.length && remaining < LOOKAHEAD_M,
+      arriving: !turns.length && remaining < LOOKAHEAD_M && gapCum === Infinity, // hinter einer Lücke kann noch etwas kommen
+      gapAhead: gapCum < Infinity,
       // Wie weit voraus hat die Straße so viele Spuren wie die Kreuzung bzw. die Straße vor der Abbiegung (0 = schon jetzt)?
       // Eine Abbiegespur, die erst kurz vor der Ausfahrt dazukommt, zeigt die Oberfläche erst dort – nicht schon 1,5 km
       // vorher über Tankstellen und andere Ausfahrten hinweg
@@ -1220,6 +1228,11 @@
     };
     worker.onmessage = (e) => {
       const msg = e.data;
+      // Antwort eines schon beendeten Workers: verwerfen (sonst zählte sie beim neuen mit)
+      if (layers.worker !== worker) {
+        if (msg && msg.bitmap) msg.bitmap.close();
+        return;
+      }
       if (msg.type === 'hello') {
         clearTimeout(timer);
         worker.postMessage({ type: 'map', buffer: bytes.buffer, byteOffset: bytes.byteOffset, byteLength: bytes.byteLength }, [bytes.buffer]);
@@ -1233,7 +1246,7 @@
         layers.requests.delete(msg.id);
         const tc = req && req.view.tileCache;
         if (req) req.cache.pending.delete(req.key);
-        if (msg.bitmap && tc === req.cache) {
+        if (msg.bitmap && req && tc === req.cache) {
           tc.tiles.set(req.key, { img: msg.bitmap, used: tc.tick });
         } else if (msg.bitmap) {
           msg.bitmap.close(); // veraltet (anderer Stil/Zoom)
@@ -1570,12 +1583,23 @@
       const roof = theme.building ? theme.building[0] : '#e8e9ec';
       const wall = theme.building3d || (theme.building ? theme.building[1] : '#c9ccd2');
       const edge = theme.buildingEdge || 'rgba(0,0,0,0.08)';
+      // Wie Apple Karten: weich schattierte Wände (zum Betrachter hin heller, seitlich dunkler) und Dächer mit runden Ecken.
+      // Vier Helligkeitsstufen vorab gemischt – Farbverläufe je Wand wären bei jedem Kartenbild zu teuer
+      // Seitenwände dunkler, zum Betrachter hin die Wandfarbe; Dach etwas heller mit heller, weicher Kante (wie Apple)
+      const shades = [0, 1, 2, 3].map((i) => mixHex(mixHex(wall, '#000000', 0.24) || wall, wall, i / 3) || wall);
+      const roofTop = mixHex(roof, '#ffffff', 0.06) || roof;
+      const rim = mixHex(roof, '#ffffff', 0.22) || edge;
+      const radius = Math.max(1.5, Math.min(10, scale * 2.2)); // etwa 2 m, nah stärker gerundet
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.lineJoin = 'round';
       ctx.lineWidth = 1;
       ctx.strokeStyle = edge;
-      for (const { rings, up } of list) {
+      const segs = list.length > 300 ? 2 : 3; // Bögen je Ecke – bei sehr vielen Häusern gröber (Rechenzeit je Bild)
+      for (const item of list) {
+        const up = item.up;
+        // Grundriss mit runden Ecken – Wände und Dach daraus, so werden auch die senkrechten Kanten weich
+        const rings = item.rings.map((s) => roundRingPoints(s, radius, segs));
         // Wände aller Ringe: hintere zuerst, damit die vorderen darüber liegen
         const faces = [];
         for (const s of rings) {
@@ -1586,8 +1610,13 @@
           }
         }
         faces.sort((a, b) => a.mid - b.mid);
-        ctx.fillStyle = wall;
         for (const { s, k, j } of faces) {
+          const dx = s[j * 2] - s[k * 2], dy = s[j * 2 + 1] - s[k * 2 + 1];
+          const len = Math.hypot(dx, dy);
+          // Wandstück ohne Länge (Rundung trifft die nächste Ecke, Daten auf 0,5 m gerastert): nicht zeichnen – der Strich
+          // zur Fuge wäre sonst eine dunkle senkrechte Haarlinie
+          if (len < 0.5) continue;
+          ctx.fillStyle = shades[Math.min(3, Math.floor((Math.abs(dx) / len) * 4))]; // quer im Bild = zum Betrachter = hell
           ctx.beginPath();
           ctx.moveTo(s[k * 2], s[k * 2 + 1]);
           ctx.lineTo(s[j * 2], s[j * 2 + 1]);
@@ -1595,9 +1624,12 @@
           ctx.lineTo(s[k * 2], s[k * 2 + 1] - up);
           ctx.closePath();
           ctx.fill();
+          // Fuge zur Nachbarwand schließen (Kantenglättung ließ sonst helle Haarlinien)
+          ctx.strokeStyle = ctx.fillStyle;
+          ctx.stroke();
         }
-        // Dach: alle Ringe als eine Fläche (Innenhöfe bleiben offen)
-        ctx.fillStyle = roof;
+        // Dach: alle Ringe als eine Fläche (Innenhöfe bleiben offen), Ecken gerundet
+        ctx.fillStyle = roofTop;
         ctx.beginPath();
         for (const s of rings) {
           ctx.moveTo(s[0], s[1] - up);
@@ -1605,11 +1637,42 @@
           ctx.closePath();
         }
         ctx.fill('evenodd');
+        ctx.strokeStyle = rim;
         ctx.stroke();
       }
       ctx.restore();
     }
   });
+
+  // Ring (x,y-Paare) mit gerundeten Ecken als neue Punktfolge: je Ecke ein Bogen aus segs Stücken (quadratische Kurve
+  // zwischen den Berührpunkten), Radius höchstens die halbe Kantenlänge. Drei Punkte oder weniger: unverändert
+  function roundRingPoints(s, r, segs) {
+    const n = s.length / 2;
+    if (n < 3 || r <= 0) return s;
+    const out = new Float32Array(n * (segs + 1) * 2);
+    let o = 0;
+    for (let i = 0; i < n; i++) {
+      const p = (i + n - 1) % n, q = (i + 1) % n;
+      const x0 = s[p * 2], y0 = s[p * 2 + 1], x1 = s[i * 2], y1 = s[i * 2 + 1], x2 = s[q * 2], y2 = s[q * 2 + 1];
+      const a = Math.hypot(x0 - x1, y0 - y1) || 1, b = Math.hypot(x2 - x1, y2 - y1) || 1;
+      const rr = Math.min(r, a / 2, b / 2);
+      const ax = x1 + ((x0 - x1) / a) * rr, ay = y1 + ((y0 - y1) / a) * rr;
+      const bx = x1 + ((x2 - x1) / b) * rr, by = y1 + ((y2 - y1) / b) * rr;
+      for (let k = 0; k <= segs; k++) {
+        const t = k / segs, u = 1 - t;
+        out[o++] = u * u * ax + 2 * u * t * x1 + t * t * bx;
+        out[o++] = u * u * ay + 2 * u * t * y1 + t * t * by;
+      }
+    }
+    return out;
+  }
+  // zwei Farben #rrggbb mischen (t = Anteil von b); andere Schreibweisen: null
+  function mixHex(a, b, t) {
+    const p = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : null);
+    const A = p(a), B = p(b);
+    if (!A || !B) return null;
+    return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('');
+  }
   extendMapView(class {
     // Nur der Teil vor dem Truck – die gefahrene Strecke wird ausgeblendet
     drawRoute(scale, fromIndex, snapped, theme) {
@@ -1626,7 +1689,8 @@
           ctx.moveTo(snapped.x, snapped.y);
           started = true;
         }
-        for (let i = fromIndex + 1; i < routePoints.length; i++) {
+        // nicht eingerastet (z. B. Start auf dem Firmengelände): ab dem ersten Punkt, sonst fehlte das erste Stück
+        for (let i = snapped ? fromIndex + 1 : fromIndex; i < routePoints.length; i++) {
           const p = routePoints[i];
           if (!p) { started = false; continue; }
           if (started) ctx.lineTo(p.x, p.y);
@@ -1801,28 +1865,45 @@
       if (rotation) ctx.rotate(rotation); // Norden-Modus: Pfeil zeigt in Fahrtrichtung
       ctx.scale(1, 0.55 + 0.45 * squash); // in 3D liegt der Pfeil flach auf der Straße
       if (theme.puck === 'arrow') {
-        // Apple Karten: aufrechte Scheibe (in 3D nur leicht geneigt), weißer Ring mit weichem Schatten, Blau mit Verlauf,
-        // weißer Navigationspfeil mit Kerbe – wie der Positionspfeil in CarPlay
-        ctx.scale(1, 1 / (0.55 + 0.45 * squash)); // Stauchung von oben zurücknehmen …
-        ctx.scale(1, 0.86 + 0.14 * squash); // … nur ein Hauch Neigung bleibt
+        // Apple Karten: Scheibe mit weißem Rand, Blau mit Verlauf, weißer Pfeil. Von oben (2D) rund; in der 3D-Ansicht liegt
+        // sie geneigt auf der Straße wie eine Münze – flacher, mit sichtbarer Kante und Schatten am Boden (wie in CarPlay)
+        ctx.scale(1, 1 / (0.55 + 0.45 * squash)); // Stauchung von oben zurücknehmen
+        if (rotation) ctx.rotate(-rotation); // Scheibe liegt fest auf dem Boden – gedreht wird nur der Pfeil darauf (Norden oben)
+        const k = squash < 1 ? Math.min(1, (1 - squash) / (1 - TILT_SQUASH)) : 0; // 0 = von oben, 1 = volle Neigung
         const R = s * 1.08;
-        ctx.shadowColor = 'rgba(0,0,0,0.45)';
-        ctx.shadowBlur = s * 1.1;
-        ctx.shadowOffsetY = s * 0.12;
+        const flat = 1 - 0.24 * k; // Scheibe in Blickrichtung gestaucht
+        const thick = R * 0.17 * k; // sichtbare Kante
+        // kein Schatten unter dem Pfeil – wie bei Apple Karten liegt die Scheibe ohne Schatten auf der Karte
+        if (thick > 0.3) {
+          // Kante: unterer Rand der Scheibe, etwas dunkler als die Oberseite
+          const side = ctx.createLinearGradient(0, 0, 0, R * flat + thick);
+          side.addColorStop(0, '#e9edf3');
+          side.addColorStop(1, '#b7c0cc');
+          ctx.beginPath();
+          ctx.ellipse(0, thick, R, R * flat, 0, 0, Math.PI);
+          ctx.lineTo(-R, 0);
+          ctx.ellipse(0, 0, R, R * flat, 0, Math.PI, 0, true);
+          ctx.closePath();
+          ctx.fillStyle = side;
+          ctx.fill();
+        }
+        // Oberseite: weißer Ring, blaue Fläche mit Verlauf (oben heller wie vom Licht getroffen)
         ctx.beginPath();
-        ctx.arc(0, 0, R, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, R, R * flat, 0, 0, Math.PI * 2);
         ctx.fillStyle = '#ffffff';
         ctx.fill();
-        ctx.shadowColor = 'transparent';
-        ctx.shadowBlur = 0;
-        ctx.shadowOffsetY = 0;
-        const blue = ctx.createLinearGradient(0, -R, 0, R);
-        blue.addColorStop(0, '#3d9bff');
+        const blue = ctx.createLinearGradient(0, -R * flat, 0, R * flat);
+        blue.addColorStop(0, '#47a2ff');
         blue.addColorStop(1, '#0a6cf0');
         ctx.beginPath();
-        ctx.arc(0, 0, R * 0.84, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, R * 0.84, R * 0.84 * flat, 0, 0, Math.PI * 2);
         ctx.fillStyle = blue;
         ctx.fill();
+        // Pfeil liegt flach auf der Scheibe (gleich gestaucht): reines Weiß ohne Schatten wie bei Apple Karten – der Schatten
+        // fiel auch auf die eigene Füllung (Kontur über Fläche) und färbte den Pfeil halb grau
+        ctx.save();
+        ctx.scale(1, flat);
+        if (rotation) ctx.rotate(rotation);
         ctx.beginPath();
         ctx.moveTo(0, -R * 0.56);
         ctx.lineTo(R * 0.42, R * 0.42);
@@ -1835,6 +1916,7 @@
         ctx.fillStyle = '#ffffff';
         ctx.fill();
         ctx.stroke();
+        ctx.restore();
         ctx.restore();
         return;
       }
@@ -2167,12 +2249,12 @@
     return (pose.h / 360) * Math.PI * 2;
   }
 
-  // Kompass als eigenes Overlay (verschiebbar); Nadel zeigt nach Norden
-  function drawCompass(canvas, pose) {
+  // Kompass als eigenes Overlay (verschiebbar); Nadel zeigt nach Norden – bei „Norden oben“ steht sie still (Karte gedreht nie)
+  function drawCompass(canvas, pose, north = false) {
     const size = canvas.clientWidth;
     if (!size) return;
     // nur neu zeichnen, wenn sich die Richtung merklich geändert hat
-    const key = `${size}|${pose ? pose.h.toFixed(1) : '-'}|${document.body.dataset.mapstyle}|${window.CarI18n?.lang}|${document.body.dataset.theme}`;
+    const key = `${size}|${north && document.body.dataset.mapstyle !== 'apple' ? 'N' : pose ? pose.h.toFixed(1) : '-'}|${document.body.dataset.mapstyle}|${window.CarI18n?.lang}|${document.body.dataset.theme}`;
     if (canvas.dataset.key && canvas.dataset.key.startsWith(key)) return;
     canvas.dataset.key = key;
     if (canvas.width !== size) canvas.width = canvas.height = size;
@@ -2195,7 +2277,7 @@
     }
     ctx.save();
     ctx.translate(r, r);
-    ctx.rotate(pose ? headingRadians(pose) : 0);
+    ctx.rotate(pose && !north ? headingRadians(pose) : 0);
     for (const [dir, color] of [[-1, '#ff453a'], [1, '#e5e5ea']]) {
       ctx.fillStyle = color;
       ctx.beginPath();
@@ -2310,11 +2392,15 @@
       layers.gen++;
       sendPlaces();
       prepareRouteCities();
+      redrawViews(); // im Stand sonst alte Ortsflächen bis zur nächsten Bewegung
     },
     hasPlaces: () => !!places,
     // Abgekuppelter Anhänger (oder null): Symbol auf der Karte
     setTrailer: (spot) => {
-      trailerSpot = spot && Number.isFinite(spot.x) && Number.isFinite(spot.z) ? { x: spot.x, z: spot.z } : null;
+      const next = spot && Number.isFinite(spot.x) && Number.isFinite(spot.z) ? { x: spot.x, z: spot.z } : null;
+      const moved = !next !== !trailerSpot || (next && Math.hypot(next.x - trailerSpot.x, next.z - trailerSpot.z) > 1);
+      trailerSpot = next;
+      if (moved) redrawViews(); // im Stand an-/abgekuppelt: Symbol sofort, nicht erst beim Losfahren
     },
     // Ampeln aus dem Spiel (Plugin) als Kartensymbole: nahe beieinander stehende (eine Kreuzung) werden zusammengefasst
     setLights: (list) => {
@@ -2373,6 +2459,7 @@
       routeIndex = -1;
       lastSnap = null;
       prepareRoute();
+      redrawViews(); // gleiche Punktzahl (nachgeladene Spuren/Kurven): im Stand sonst die alte Linie
     },
     hasRoute: () => !!routePoints,
     onRoute: () => !!lastSnap,
