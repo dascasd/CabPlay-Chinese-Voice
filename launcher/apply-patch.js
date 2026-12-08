@@ -270,22 +270,35 @@ function block(file, from, to, dataFile) { P.push({ file: file, kind: 'block', f
 function insert(file, anchor, pos, dataFile) { P.push({ file: file, kind: 'insert', anchor: anchor, pos: pos, dataFile: dataFile }); }
 function replace(file, from, to) { P.push({ file: file, kind: 'replace', from: from, to: to, dataFile: /\.txt$/.test(to) ? to : null }); }
 
-// 反复调色用：把以前试过的配色值先归一回「官方原值」，这样无论当前 asar
-// 处于哪一版配色（含调试用的红路绿线），补丁都能重新命中，不会报「需要重新适配」。
-const NORMALIZE = [
-  ["    dark: { asphalt: '255, 0, 0', line: '0, 255, 0',", "    dark: { asphalt: '44, 47, 55', line: '235, 235, 245',"],
-  ["    dark: { asphalt: '58, 66, 84', line: '240, 246, 255',", "    dark: { asphalt: '44, 47, 55', line: '235, 235, 245',"],
-  ["    dark: { asphalt: '58, 64, 74', line: '245, 247, 250',", "    dark: { asphalt: '44, 47, 55', line: '235, 235, 245',"],
-  ["    light: { asphalt: '222, 226, 232', line: '150, 158, 170',", "    light: { asphalt: '204, 207, 214', line: '108, 112, 122',"],
-  ["    light: { asphalt: '223, 228, 234', line: '248, 250, 252',", "    light: { asphalt: '204, 207, 214', line: '108, 112, 122',"],
-  ["const laneRGB = () => '47, 128, 255';", "const laneRGB = () => '10, 132, 255';"],
-  ["const laneRGB = () => '45, 190, 108';", "const laneRGB = () => '10, 132, 255';"],
-  ["    dark: { other: [206, 214, 228], lead: [64, 140, 255], path: [110, 165, 255], own: [248, 250, 253], warn: [255, 69, 71] },", "    dark: { other: [174, 178, 188], lead: [92, 144, 232], path: [138, 168, 222], own: [236, 238, 243], warn: [236, 84, 76] },"],
-  ["    dark: { other: [232, 236, 240], lead: [240, 244, 248], path: [45, 190, 108], own: [250, 251, 253], warn: [255, 76, 76] },", "    dark: { other: [174, 178, 188], lead: [92, 144, 232], path: [138, 168, 222], own: [236, 238, 243], warn: [236, 84, 76] },"],
-  ["    light: { other: [150, 158, 172], lead: [40, 116, 240], path: [90, 140, 220], own: [250, 251, 253], warn: [230, 60, 62] },", "    light: { other: [138, 144, 157], lead: [64, 118, 214], path: [110, 140, 200], own: [226, 229, 236], warn: [214, 62, 56] },"],
-  ["    light: { other: [214, 220, 226], lead: [235, 238, 242], path: [45, 190, 108], own: [250, 251, 253], warn: [230, 70, 70] },", "    light: { other: [138, 144, 157], lead: [64, 118, 214], path: [110, 140, 200], own: [226, 229, 236], warn: [214, 62, 56] },"],
-  ['  const ROAD = { horizon: 96, f: 720, camBack: 26, camUp: 18, pitch: 0, cosP: 1, sinP: 0, cx: 720, far: 260, minA: -23 };', '  const ROAD = { horizon: 112, f: 720, camBack: 26, camUp: 12, pitch: 0, cosP: 1, sinP: 0, cx: 720, far: 190, minA: -23 };'],
+// 反复调色用：把「以前试过的配色」按正则整行归一回官方原值，
+// 这样无论当前 asar 是哪一版配色（含调试用的红路绿线），补丁都能重新命中。
+const ORIG = {
+  roadDark: "    dark: { asphalt: '44, 47, 55', line: '235, 235, 245', deck: 'rgba(104, 108, 122, 0.95)', shadow: 'rgba(0, 0, 0, 0.6)' },",
+  roadLight: "    light: { asphalt: '204, 207, 214', line: '108, 112, 122', deck: 'rgba(222, 224, 230, 0.97)', shadow: 'rgba(60, 64, 76, 0.35)' },",
+  palDark: "    dark: { other: [174, 178, 188], lead: [92, 144, 232], path: [138, 168, 222], own: [236, 238, 243], warn: [236, 84, 76] },",
+  palLight: "    light: { other: [138, 144, 157], lead: [64, 118, 214], path: [110, 140, 200], own: [226, 229, 236], warn: [214, 62, 56] },",
+  lane: "const laneRGB = () => '10, 132, 255';",
+  road: '  const ROAD = { horizon: 112, f: 720, camBack: 26, camUp: 12, pitch: 0, cosP: 1, sinP: 0, cx: 720, far: 190, minA: -23 };',
+};
+// 只在检测到「以前试过的配色」时才归一化；已经是目标配色就别动，
+// 否则每次运行都会把刚写进去的值还原再重写一遍。
+const LEGACY = [
+  "asphalt: '255, 0, 0'",
+  "line: '0, 255, 0'",
+  "asphalt: '58, 66, 84'",
+  "const laneRGB = () => '47, 128, 255';",
 ];
+function needsNormalize(text) { return LEGACY.some((s) => text.includes(s)); }
+
+function normalizeColors(text) {
+  return String(text)
+    .replace(/\n {4}dark: \{ asphalt: '[^']*', line: '[^']*', deck: '[^']*', shadow: '[^']*' \},/g, '\n' + ORIG.roadDark)
+    .replace(/\n {4}light: \{ asphalt: '[^']*', line: '[^']*', deck: '[^']*', shadow: '[^']*' \},/g, '\n' + ORIG.roadLight)
+    .replace(/\n {4}dark: \{ other: \[[^\]]*\], lead: \[[^\]]*\], path: \[[^\]]*\], own: \[[^\]]*\], warn: \[[^\]]*\] \},/g, '\n' + ORIG.palDark)
+    .replace(/\n {4}light: \{ other: \[[^\]]*\], lead: \[[^\]]*\], path: \[[^\]]*\], own: \[[^\]]*\], warn: \[[^\]]*\] \},/g, '\n' + ORIG.palLight)
+    .replace(/const laneRGB = \(\) => '[^']*';/g, ORIG.lane)
+    .replace(/  const ROAD = \{[^}]*\};/g, ORIG.road);
+}
 
 block('ui/app.js', '  function speak(text, onEnd0, {', '  function speakIn(lang, text, token, play, onEnd) {', 'speak.txt');
 block('ui/app.js', '  let lastFirstTurn = null;', '  // ------------------------------------------------------------------ Video (YouTube, Twitch)', 'announceTurn.txt');
@@ -325,6 +338,20 @@ replace('ui/cluster.js',
 replace('ui/cluster.js',
   '  const ROAD = { horizon: 112, f: 720, camBack: 26, camUp: 12, pitch: 0, cosP: 1, sinP: 0, cx: 720, far: 190, minA: -23 };',
   '  const ROAD = { horizon: 96, f: 720, camBack: 26, camUp: 18, pitch: 0, cosP: 1, sinP: 0, cx: 720, far: 260, minA: -23 };');
+// 正在行驶的车道更亮：把车道带的填充透明度提上去（原来远景 0.3、近景 0.6）
+replace('ui/cluster.js',
+  'lane.addColorStop(0.3, `rgba(${laneRGB()}, ${(0.3 * k).toFixed(3)})`);',
+  'lane.addColorStop(0.3, `rgba(${laneRGB()}, ${(0.55 * k).toFixed(3)})`);');
+replace('ui/cluster.js',
+  'lane.addColorStop(1, `rgba(${laneRGB()}, ${Math.min(0.6, 0.45 * k).toFixed(3)})`);',
+  'lane.addColorStop(1, `rgba(${laneRGB()}, ${Math.min(0.92, 0.8 * k).toFixed(3)})`);');
+// 前方引导段（切到推荐车道的那条）也提亮
+replace('ui/cluster.js',
+  'lane.addColorStop(0.3, `rgba(${laneRGB()}, 0.3)`); // Weg voraus (Schwenk in die empfohlene Spur) gut lesbar',
+  'lane.addColorStop(0.3, `rgba(${laneRGB()}, 0.5)`); // Weg voraus (Schwenk in die empfohlene Spur) gut lesbar');
+replace('ui/cluster.js',
+  'lane.addColorStop(1, `rgba(${laneRGB()}, 0.45)`);',
+  'lane.addColorStop(1, `rgba(${laneRGB()}, 0.8)`);');
 // 注意：地图（ui/maplayers.js 的 STYLES）保持原样，只改右侧「辅助驾驶」场景。
 
 
@@ -455,12 +482,8 @@ async function main() {
     texts[f] = b.toString('utf8').replace(/\r\n/g, '\n');
   }
 
-  // 先把「以前试过的配色」归一回官方原值，保证补丁还能命中
-  for (const f of Object.keys(texts)) {
-    for (const [from, to] of NORMALIZE) {
-      if (texts[f].includes(from)) texts[f] = texts[f].split(from).join(to);
-    }
-  }
+  // 检测到历史配色时才归一化回官方原值（已经是目标配色则跳过，避免每次重写 asar）
+  for (const f of Object.keys(texts)) if (needsNormalize(texts[f])) texts[f] = normalizeColors(texts[f]);
 
   // 应用补丁
   let changedCount = 0;
