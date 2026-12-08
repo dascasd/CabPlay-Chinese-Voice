@@ -305,6 +305,8 @@ replace('ui/cluster.js',
 replace('ui/cluster.js',
   "    light: { asphalt: '204, 207, 214', line: '108, 112, 122', deck: 'rgba(222, 224, 230, 0.97)', shadow: 'rgba(60, 64, 76, 0.35)' },",
   "    light: { asphalt: '222, 226, 232', line: '150, 158, 170', deck: 'rgba(232, 235, 240, 0.97)', shadow: 'rgba(60, 64, 76, 0.35)' },");
+// 注意：地图（ui/maplayers.js 的 STYLES）保持原样，只改右侧「辅助驾驶」场景。
+
 
 // 补丁数据一律按 LF 处理。
 // 否则 Git 在 Windows 上检出成 CRLF 时，asm 内容（已归一化为 LF）永远匹配不上，
