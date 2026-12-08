@@ -1,46 +1,96 @@
-CabPlay 语音增强启动器 · 使用说明（适配 1.24.1）
-==================================================
+CabPlay 中文语音增强 · 使用说明（适配 CabPlay 1.24.1）
+====================================================
 
-一、怎么用
+一、这个程序现在只做一件事
 --------------------------------------------------
-以后不用直接开 CabPlay.exe，改双击这个：
-  CabPlayVoice.exe
+把 CabPlay 自带的 resources\app.asar 就地改成中文语音版。
 
-它会自动：
-  1. 检查当前 CabPlay 版本的语音增强是否已适配
-  2. 如果官方更新了，自动尝试把语音增强打进去
-  3. 启动 CabPlay
+改完之后，你照常用**官方 CabPlay** 打开（桌面快捷方式 / 开始菜单 / CabPlay.exe），
+界面和语音就都是中文的 —— 不需要每次都经过这个启动器。
 
-二、官方更新后会怎样
+二、日常怎么用
 --------------------------------------------------
-- 自动适配成功  → 直接启动「带语音增强」的版本
-- 自动适配失败  → 弹窗提示「语音增强需要重新适配」，
-                  然后以「官方原版」启动（没有增强）
-- 失败时把 patch-log.txt 发出来，就能重新适配
+1) 第一次：双击 CabPlayVoice.exe
+     它会自己找到 CabPlay（见第四节），记住位置，把中文语音打进去。
+2) 以后：直接开官方 CabPlay。
+3) 官方更新之后：再双击一次 CabPlayVoice.exe，然后照常用官方 CabPlay。
 
-三、目录文件
---------------------------------------------------
-  CabPlayVoice.exe             启动器（双击这个，可固定到开始屏幕/任务栏）
-  Launcher.cs                  启动器源码（用 csc 编译成 CabPlayVoice.exe）
-  icon.ico                     启动器图标
-  launcher.ps1                 启动逻辑（PowerShell，备用入口）
-  启动 CabPlay(语音增强).bat   启动入口（命令行版）
-  apply-patch.js               补丁器（用 CabPlay 自带的 Node 运行）
-  patch-data\*.txt             补丁数据（代码片段 + 翻译条目）
-  launcher.ini                 记住 CabPlay 的安装目录（首次运行自动生成）
-  patched-version.txt          记录「已适配的版本」
-  patch-log.txt                最近一次运行的日志
+已经是中文版时，双击它不会改动任何文件（秒退 / 只弹一句提示）。
 
-四、注意
+  想让「点一次」只打补丁、不顺便启动 CabPlay：
+     CabPlayVoice.exe --patch-only
+
+三、命令行参数
 --------------------------------------------------
-- 本启动器只管「语音增强」。CabPlay 自身的官方更新还是用它自己的更新按钮。
-- 启动器会自动找 CabPlay：命令行参数 → 环境变量 → launcher.ini → 注册表安装位置 →
-  启动器所在目录 / 上一级 / 上两级（各向下搜 3 层）→ 正在运行的 CabPlay → 系统默认目录。
-  所以解压成「…\CabPlay-1.24.0\CabPlay」这种隔一层的结构也能找到。
-  全部找不到时会弹窗让你选文件夹，选完记进 launcher.ini，以后不用再选。
-- 打补丁前会保留原版备份：resources\app.asar.bak（另有 app.asar.<版本>.bak）。
-  想还原：把 .bak 改名回 app.asar 即可。同一版本重复启动不会覆盖第一次的备份。
-- 想手动指定：在 launcher.ini 里写一行 CabPlay 的完整路径，或运行
-  CabPlayVoice.exe --dir="D:\Games\CabPlay"。
-- 建议：把「CabPlayVoice.exe」发个快捷方式到桌面。
-- 已适配版本：1.24.1（插件 v1.12.29）。
+  CabPlayVoice.exe                       找到 → 打补丁 → 启动 CabPlay（默认）
+  CabPlayVoice.exe --patch-only          只打补丁，不启动 CabPlay
+  CabPlayVoice.exe --dir="D:\X\CabPlay"  手动指定 CabPlay 目录
+  CabPlayVoice.exe "…\CabPlay.exe"       把 exe / 快捷方式拖到启动器图标上
+  CabPlayVoice.exe --dry-run --trace     只做定位检测，结果写 launcher-resolve.log
+  CabPlayVoice.exe --scan                只做全盘搜索（排查用）
+  CabPlayVoice.exe --quiet               不弹窗，结果看退出码
+
+四、它是怎么找到 CabPlay 的（换盘、换目录都不用改代码）
+--------------------------------------------------
+按顺序尝试，命中即停：
+
+   1  命令行 --dir / 拖进来的文件
+   2  环境变量 CABPLAY_DIR
+   3  上次记住的位置（launcher.ini；优先启动器旁边，放不下就放 %APPDATA%\CabPlayVoice）
+   4  %APPDATA%\CabPlay\instance.json
+        CabPlay 每次启动都会把自己的绝对路径写在这里，
+        所以只要它成功跑过一次，就一定能找到（免安装版也适用）
+   5  注册表卸载项：HKCU/HKLM × 32/64 位视图全查，按 DisplayName 含 CabPlay 匹配，
+        再取 InstallLocation / DisplayIcon / UninstallString 反推目录
+         （不再依赖写死的 GUID，官方改 appId 也不会失效）
+   6  开始菜单、公共桌面、用户桌面里的 .lnk 快捷方式（解析目标路径）
+   7  %APPDATA%\CabPlay\app.log 里记下的 app.asar 路径
+   8  Windows 的「运行过的程序」记录（AppCompatFlags）
+   9  正在运行的 CabPlay 进程
+  10  启动器所在目录及其上两级，各向下搜 3 层
+  11  常见位置：%LOCALAPPDATA%\Programs、Program Files 等
+  12  全盘搜索所有固定磁盘（最后兜底，带进度条、可随时中止）
+  13  都不行时弹窗：把 CabPlay.exe 拖进来，或手动选文件夹
+
+整个过程不假设任何盘符，所以装在 D 盘、E 盘、移动硬盘都一样能用。
+
+五、备份与还原
+--------------------------------------------------
+- 打补丁前会把「真正的官方原版」备份成：
+      resources\app.asar.bak
+      resources\app.asar.<版本>.bak
+- 如果当前 asar 已经是中文版，绝不会拿它冒充原版去备份（旧版本有这个 bug，
+  之前那三个文件其实是同一份中文版，没法还原）。
+- 打完补丁后再运行，不会再重写 14MB 的 app.asar，也不会乱生成备份。
+- 还原官方原版：先完全退出 CabPlay，把 app.asar.bak 改名成 app.asar 即可。
+
+六、出问题看哪里
+--------------------------------------------------
+  patch-log.txt          最近一次打补丁的完整输出
+  launcher-resolve.log   只在 --dry-run / --trace 时生成，能看到命中了哪一层
+
+退出码：
+  0 成功 / 已是最新          2 找不到 CabPlay
+  3 asar 结构不符合预期      4 官方大改，需要重新适配
+  5 需要管理员权限           6 文件被占用（CabPlay 没完全退出）
+  9 其他异常
+
+七、目录文件
+--------------------------------------------------
+  CabPlayVoice.exe     启动器（双击这个）
+  Launcher.cs          启动器源码
+  build.ps1            重新编译用（用系统自带 csc，不需要装 SDK）
+  apply-patch.js       补丁器（用 CabPlay 自带的 Node 运行）
+  patch-data\*.txt     补丁数据（代码片段 + 翻译）
+  launcher.ps1 / 启动 CabPlay(语音增强).bat   命令行备用入口
+  launcher.ini         记住 CabPlay 位置（自动生成）
+  patched-version.txt  记住已适配的版本（自动生成）
+  patch-log.txt        最近一次日志（自动生成）
+
+八、注意
+--------------------------------------------------
+- 官方更新会整个替换 resources\app.asar，中文会掉 —— 这是正常的，点一次启动器即可。
+- 官方「现在更新」有时会装到 %LOCALAPPDATA%\Programs\CabPlay，可能出现两份 CabPlay。
+  本启动器优先用 instance.json 里记着的那一份（也就是你实际在用的那一份）。
+- CabPlay 装在 Program Files 等受保护位置时，需要右键「以管理员身份运行」。
+- 打补丁前请完全退出 CabPlay（托盘图标也要退），否则文件被占用会失败。
