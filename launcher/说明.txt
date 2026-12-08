@@ -1,10 +1,10 @@
-CabPlay 语音增强启动器 · 使用说明
-====================================
+CabPlay 语音增强启动器 · 使用说明（适配 1.24.1）
+==================================================
 
 一、怎么用
 --------------------------------------------------
 以后不用直接开 CabPlay.exe，改双击这个：
-  启动 CabPlay(语音增强).bat
+  CabPlayVoice.exe
 
 它会自动：
   1. 检查当前 CabPlay 版本的语音增强是否已适配
@@ -16,19 +16,31 @@ CabPlay 语音增强启动器 · 使用说明
 - 自动适配成功  → 直接启动「带语音增强」的版本
 - 自动适配失败  → 弹窗提示「语音增强需要重新适配」，
                   然后以「官方原版」启动（没有增强）
-- 失败时把 patch-log.txt 发给 AI，就能重新适配
+- 失败时把 patch-log.txt 发出来，就能重新适配
 
 三、目录文件
 --------------------------------------------------
-  启动 CabPlay(语音增强).bat   启动入口（双击这个）
-  launcher.ps1                 启动逻辑（PowerShell）
+  CabPlayVoice.exe             启动器（双击这个，可固定到开始屏幕/任务栏）
+  Launcher.cs                  启动器源码（用 csc 编译成 CabPlayVoice.exe）
+  icon.ico                     启动器图标
+  launcher.ps1                 启动逻辑（PowerShell，备用入口）
+  启动 CabPlay(语音增强).bat   启动入口（命令行版）
   apply-patch.js               补丁器（用 CabPlay 自带的 Node 运行）
-  *.txt                        补丁数据（代码片段 + 翻译条目）
+  patch-data\*.txt             补丁数据（代码片段 + 翻译条目）
+  launcher.ini                 记住 CabPlay 的安装目录（首次运行自动生成）
   patched-version.txt          记录「已适配的版本」
   patch-log.txt                最近一次运行的日志
 
 四、注意
 --------------------------------------------------
 - 本启动器只管「语音增强」。CabPlay 自身的官方更新还是用它自己的更新按钮。
-- 如果 CabPlay 装在别的目录，改 launcher.ps1 里的 $cab 路径。
-- 建议：把「启动 CabPlay(语音增强).bat」发个快捷方式到桌面。
+- 启动器会自动找 CabPlay：命令行参数 → 环境变量 → launcher.ini → 注册表安装位置 →
+  启动器所在目录 / 上一级 / 上两级（各向下搜 3 层）→ 正在运行的 CabPlay → 系统默认目录。
+  所以解压成「…\CabPlay-1.24.0\CabPlay」这种隔一层的结构也能找到。
+  全部找不到时会弹窗让你选文件夹，选完记进 launcher.ini，以后不用再选。
+- 打补丁前会保留原版备份：resources\app.asar.bak（另有 app.asar.<版本>.bak）。
+  想还原：把 .bak 改名回 app.asar 即可。同一版本重复启动不会覆盖第一次的备份。
+- 想手动指定：在 launcher.ini 里写一行 CabPlay 的完整路径，或运行
+  CabPlayVoice.exe --dir="D:\Games\CabPlay"。
+- 建议：把「CabPlayVoice.exe」发个快捷方式到桌面。
+- 已适配版本：1.24.1（插件 v1.12.29）。

@@ -20,14 +20,96 @@ const PATCH_DIR = fs.existsSync(path.join(HERE, 'announceTurn.txt')) ? HERE : pa
 const MARKER = path.join(HERE, 'patched-version.txt');
 
 // ---------- 找 CabPlay ----------
-function findCabPlay() {
-  const candidates = [
-    'C:\\rj\\cabplay',
-    path.join(process.env.LOCALAPPDATA || '', 'Programs', 'CabPlay'),
-    'C:\\Program Files\\CabPlay',
+function regInstallLocation() {
+  // 安装器写进注册表的 InstallLocation（App-ID 生成的卸载键）
+  const key = '41601c43-6000-5b58-9039-bbdfb3baa6da';
+  let execFileSync;
+  try { execFileSync = require('child_process').execFileSync; } catch { return null; }
+  for (const hive of ['HKCU', 'HKLM']) {
+    try {
+      const out = execFileSync('reg', ['query',
+        `${hive}\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${key}`,
+        '/v', 'InstallLocation'], { encoding: 'utf8', windowsHide: true });
+      const m = /InstallLocation\s+REG_\w+\s+(.+)/.exec(out);
+      if (m) return m[1].trim().replace(/^"|"$/g, '');
+    } catch { }
+  }
+  return null;
+}
+function looksLikeCabPlay(dir) {
+  return !!dir
+    && fs.existsSync(path.join(dir, 'CabPlay.exe'))
+    && fs.existsSync(path.join(dir, 'resources', 'app.asar'));
+}
+function fromConfig() {
+  // 启动器写下的 launcher.ini（先找启动器旁边，再找 %APPDATA%）
+  const files = [
+    path.join(HERE, 'launcher.ini'),
+    path.join(process.env.APPDATA || '', 'CabPlayVoice', 'launcher.ini'),
   ];
-  for (const c of candidates) {
-    if (c && fs.existsSync(path.join(c, 'resources', 'app.asar'))) return c;
+  for (const p of files) {
+    try {
+      if (fs.existsSync(p)) {
+        const v = fs.readFileSync(p, 'utf8').trim();
+        if (looksLikeCabPlay(v)) return v;
+      }
+    } catch { }
+  }
+  return null;
+}
+function scanForCabPlay(root, maxDepth) {
+  if (!root) return null;
+  let n = 0;
+  const q = [[root, 0]];
+  while (q.length && n < 4000) {
+    const item = q.shift();
+    const dir = item[0];
+    const depth = item[1];
+    n++;
+    try { if (looksLikeCabPlay(dir)) return dir; } catch { }
+    if (depth >= maxDepth) continue;
+    let subs = [];
+    try {
+      subs = fs.readdirSync(dir, { withFileTypes: true })
+        .filter((e) => e.isDirectory())
+        .map((e) => path.join(dir, e.name));
+    } catch { continue; }
+    for (const s of subs) q.push([s, depth + 1]);
+  }
+  return null;
+}
+
+function findCabPlay() {
+  const arg = process.argv.find((a) => a.startsWith('--dir='));
+  const fromArgs = arg ? arg.slice(6).replace(/^"|"$/g, '') : null;
+  const fromExe = /CabPlay\.exe$/i.test(process.execPath) ? path.dirname(process.execPath) : null;
+  // 1) 精确位置
+  const direct = [
+    fromArgs,
+    process.env.CABPLAY_DIR || null,
+    fromConfig(),
+    regInstallLocation(),
+    fromExe,
+    path.join(process.env.LOCALAPPDATA || '', 'Programs', 'CabPlay'),
+    path.join(process.env.ProgramFiles || '', 'CabPlay'),
+    path.join(process.env['ProgramFiles(x86)'] || '', 'CabPlay'),
+  ];
+  for (const c of direct) {
+    if (looksLikeCabPlay(c)) return c;
+  }
+  // 2) 附近递归搜索：启动器目录、上一级、上两级（覆盖 …\CabPlay-1.24.0\CabPlay 这种布局）
+  const roots = [HERE];
+  let up = path.dirname(HERE);
+  for (let i = 0; i < 2; i++) {
+    if (!up || up === roots[roots.length - 1]) break;
+    roots.push(up);
+    const next = path.dirname(up);
+    if (next === up) break;
+    up = next;
+  }
+  for (const r of roots) {
+    const hit = scanForCabPlay(r, 3);
+    if (hit) return hit;
   }
   return null;
 }
@@ -273,8 +355,12 @@ async function main() {
   ws.write(sizeBuf); ws.write(hb);
   for (const buf of packedOrder) ws.write(buf);
   await new Promise((res, rej) => { ws.on('finish', res); ws.on('error', rej); ws.end(); });
-  // 备份 + 替换
-  fs.copyFileSync(asarPath, asarPath + '.bak');
+  // 备份 + 替换：同一版本只在第一次打补丁时备份，
+  // 否则重跑时会把「已打补丁」的文件当成原版备份，丢掉真正的原版
+  const bakPath = asarPath + '.bak';
+  const verBak = asarPath + '.' + ver + '.bak';
+  if (!fs.existsSync(bakPath)) fs.copyFileSync(asarPath, bakPath);
+  if (!fs.existsSync(verBak)) fs.copyFileSync(asarPath, verBak);
   fs.copyFileSync(tmpOut, asarPath);
   fs.unlinkSync(tmpOut);
   fs.writeFileSync(MARKER, ver, 'utf8');

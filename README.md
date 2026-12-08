@@ -1,11 +1,15 @@
 # CabPlay 中文语音导航增强
 
-基于 CabPlay **1.23.0** 的中文语音导航增强，把语音播报改成了更详细、更自然的中文播报。
+基于 CabPlay **1.24.1** 的中文语音导航增强，把语音播报改成了更详细、更自然的中文播报。
 
-## 🆕 1.23.0 更新说明
+> 本仓库只做「语音增强 + 启动器」。CabPlay 本体、ETS2 显示、YTHQ 平板支持都由官方提供，不需要额外安装显示模组。
 
-- **适配 1.23.0**：官方改了重置代码结构（`spokenTurns.clear()` + 新缩进），补丁锚点已同步
-- **启动器自动修复更新目录**：每次启动都会把 `pickAsset` 改回「优先 ZIP」，防止官方更新装到 `%LOCALAPPDATA%\Programs\CabPlay`
+## 🆕 1.24.1 更新说明
+
+- **适配 1.24.1（插件 v1.12.29）**：官方这一版原生支持 Steam 创意工坊的 **YTHQ 大平板**，「平板和卡车导航屏同时黑」的问题已由官方修复；本仓库的补丁锚点已同步到 1.24.1
+- **不再附带本地显示模组**：`zz_ythq_cabplay`、`zz_ythq_cabplay_hud`、`CabPlay-Display` 已从发布包移除 —— 1.24.1 会直接接管卡车导航屏和 YTHQ 平板，装了旧模组反而可能互相干扰（装过的请把它们从 `mod` 文件夹移走）
+- **启动器继续自动修复更新目录**：每次启动都会把 `pickAsset` 改回「优先 ZIP」，防止官方更新装到 `%LOCALAPPDATA%\Programs\CabPlay`
+- **已知冲突**：WestPlay / 百步地图车机版 这类同样接管导航屏的插件，开着会让平板和卡车屏一起黑，用 CabPlay 时请关闭（详见下方常见问题）
 
 ## ✨ 特点
 
@@ -26,11 +30,12 @@
 ```
 CabPlay-Voice-Launcher/
   CabPlayVoice.exe              ← 双击这个（真程序，可固定到开始屏幕/任务栏）
+  Launcher.cs                   启动器源码（可选 csc 编译成 CabPlayVoice.exe）
   apply-patch.js                补丁器（用 CabPlay 自带 Node）
   启动 CabPlay(语音增强).bat    备用入口
   launcher.ps1                  启动逻辑
-  *.txt                         补丁数据（代码片段 + 翻译）
-  patched-version.txt           记录已适配版本
+  patch-data/*.txt              补丁数据（代码片段 + 翻译）
+  patched-version.txt           记录已适配版本（首次打补丁后生成）
 ```
 
 **工作流程**：
@@ -52,13 +57,13 @@ CabPlay-Voice-Launcher/
 
 | 文件 | 用途 |
 |---|---|
-| `app.asar` | 仅语音引擎（覆盖 `resources\app.asar`） |
+| `app.asar` | 仅语音引擎（覆盖 `resources\app.asar`，适合已装好 CabPlay 的人） |
 | `CabPlay-Voice-Launcher.zip` | 仅启动器（自动打补丁） |
-| `CabPlay-zh-voice-v1.23.0.zip` | 完整包（程序 + ETS2 模组 + 教程 + 启动器） |
+| `CabPlay-zh-voice-v1.24.1.zip` | 完整包（已打补丁的 app.asar + 启动器 + 教程） |
 
 ## 📖 教程
 
-包内 `教程.txt` 有完整的 **ETS2 本地模组安装教程**。
+包内 `教程.txt` 是 **ETS2 车内显示安装 + YTHQ 平板设置** 教程（1.24.1 起不再需要本地模组）。
 
 ## ⚠️ 注意
 
@@ -66,8 +71,26 @@ CabPlay-Voice-Launcher/
 - **不要直接开 `CabPlay.exe`** —— 那样会跳过修复，更新可能装到别的目录。
 - 装好后**完全退出 CabPlay 再启动**才会生效。
 
+## ❓ 常见问题
+
+**平板和卡车导航屏一起黑**
+
+1. 先确认 CabPlay 是 1.24.1（插件日志第一行应为 `v1.12.29`）；
+2. 关掉 WestPlay / 百步地图车机版 等同样接管导航屏的插件（把 `bin\win_x64\plugins\westplay.dll` 改名即可）；
+3. 平板要切到自身的**导航/地图模式**，YTHQ 的 **GPS info** 模式是模组自己的显示，CabPlay 不会出现在那里；镜像等其他模式也可能盖住画面；
+4. 还不行就看 `bin\win_x64\plugins\cabplay.log`，正常时应有 `Accessory display shows the navigation` 和 `Navigation tablet: … tablet format` 两行，没有就带上日志去官方 issue 反馈。
+
+**平板和卡车屏画面只有一个能完全贴合**
+
+平板和卡车屏共用一张画面，在 `设置 › 显示与亮度 › 车内显示 › 平板画面` 里选让哪一个贴合；拆掉平板后几秒钟会自动切回卡车屏的格式。
+
 ## 🔧 手动安装（不用启动器）
 
 1. 备份 `CabPlay\resources\app.asar`
 2. 用本仓库 Release 里的 `app.asar` 覆盖它
 3. 重启 CabPlay
+
+## 📝 更新历史
+
+- **1.24.1**（2026-12-08）：适配 1.24.1；移除本地显示模组；补丁锚点同步；新增平板相关常见问题
+- **1.23.0**（2026-11-27）：适配 1.23.0（重置代码结构变更）；启动器增加 pickAsset 修复

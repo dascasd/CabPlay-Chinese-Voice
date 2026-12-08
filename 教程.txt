@@ -1,67 +1,93 @@
-ETS2 车内显示模组 · 本地模组安装教程
-====================================
+ETS2 车内显示 · 安装与 YTHQ 平板设置教程（CabPlay 1.24.1）
+============================================================
 
-一、这个模组是干什么的
+一、从 1.24.1 开始有什么变化
 --------------------------------------------------
-CabPlay 需要在 ETS2 里显示画面（导航、视频、仪表信息等）。
-本教程说明如何安装「ythq CabPlay」车内显示模组（本地模组）。
+以前要装「ythq CabPlay」本地模组（zz_ythq_cabplay / zz_ythq_cabplay_hud /
+CabPlay-Display）才能在车内看到 CabPlay 画面。
 
-二、需要哪些文件
+从 CabPlay 1.24.1 起，官方已经原生接管游戏的导航屏纹理，并支持创意工坊的
+YTHQ 大平板，所以：
+
+  * 不再需要任何本地显示模组
+  * 平板和卡车自带导航屏会同时显示 CabPlay
+
+如果你以前装过 zz_ythq_cabplay、zz_ythq_cabplay_hud、CabPlay-Display，
+请把它们从 ETS2 文档目录的 mod 文件夹移走（CabPlay-Display 在文档根目录，
+一并移走），避免新旧两套显示互相干扰。
+
+二、需要准备什么
 --------------------------------------------------
-1. zz_ythq_cabplay        —— 主模组（卡车仪表台上的屏幕）
-2. zz_ythq_cabplay_hud    —— HUD 模组（挡风玻璃上的 HUD）
-3. CabPlay-Display        —— 画面贴图文件（.dds / .tobj）
+1. CabPlay 1.24.1（官网 / GitHub Releases 安装或更新）
+2. 本发布包：app.asar + CabPlay-Voice-Launcher
+3. ETS2（1.62.x 已验证）
 
-三、安装步骤（本地模组）
+三、安装步骤（推荐：用启动器）
 --------------------------------------------------
-重要：这两个模组是「本地模组」，是**文件夹**形式，不是 .scs 文件。
+第 1 步：装好 / 更新 CabPlay 到 1.24.1
+  打开 CabPlay 窗口，右下角「更新」里确认版本是 1.24.1。
+  插件版本应为 v1.12.29（日志第一行能看到）。
 
-第 1 步：找到 ETS2 的文档目录
-  通常在这里：
-  C:\Users\<你的用户名>\Documents\Euro Truck Simulator 2
-  如果你改过「文档」位置，请到实际位置去找。
+第 2 步：解压启动器
+  把 CabPlay-Voice-Launcher 文件夹解压到任意位置，
+  例如 D:\Games\CabPlay-Voice-Launcher。
 
-第 2 步：把模组复制到 mod 文件夹
-  在 ETS2 文档目录下找到（没有就新建）mod 文件夹：
-    ...\Euro Truck Simulator 2\mod\
-  然后把这两个文件夹**整个复制**进去，最终结构应为：
-    ...\Euro Truck Simulator 2\mod\zz_ythq_cabplay\manifest.sii
-    ...\Euro Truck Simulator 2\mod\zz_ythq_cabplay_hud\manifest.sii
+第 3 步：双击 CabPlayVoice.exe
+  它会自动找到 CabPlay 安装目录，把中文语音补丁打进 app.asar，然后启动。
+  第一次运行会生成 patched-version.txt / patch-log.txt。
 
-第 3 步：复制画面贴图
-  把 CabPlay-Display 文件夹整个复制到 ETS2 文档目录**根目录**（不是 mod 目录）：
-    ...\Euro Truck Simulator 2\CabPlay-Display\dashboard.dds
-    ...\Euro Truck Simulator 2\CabPlay-Display\gps.dds
-    （同目录还有 .tobj 文件，一起复制）
+第 4 步：以后都从这里启动
+  建议把 CabPlayVoice.exe 固定到开始屏幕或任务栏。
+  不要再直接双击 CabPlay.exe —— 那样会跳过补丁检查。
 
-四、在游戏里启用模组
+四、在游戏里启用（ETS2）
 --------------------------------------------------
-1. 启动 ETS2。
-2. 主菜单 →「模组管理器」（Mod Manager）。
-3. 在列表中找到「ythq CabPlay」相关模组（通常显示为 mod 文件夹名）。
-4. 勾选启用（点一下开关变绿）。
-5. 确认后加载存档，进入驾驶。
-6. 驾驶时仪表台上应出现 CabPlay 画面。
+1. 启动 ETS2（CabPlay 会随游戏自动启动）。
+2. 首次进游戏若提示「是否允许加载 SDK 插件」，选允许。
+3. 进存档、坐进驾驶室，导航屏应显示 CabPlay 画面。
+4. 装了 YTHQ 平板：平板也要切到它自己的「导航 / 地图」模式才会显示 CabPlay。
 
-五、常见问题排查
+五、YTHQ 大平板的注意事项
 --------------------------------------------------
-问：模组管理器里看不到这两个模组？
-答：检查文件夹层级 —— mod\zz_ythq_cabplay\manifest.sii 必须存在，
-    不能是 mod\zz_ythq_cabplay\zz_ythq_cabplay\manifest.sii 这种多套一层。
+1) 模式选择
+   平板的「GPS info」模式是模组自己的信息页，CabPlay 不会出现在那里；
+   请用平板的导航 / 地图模式。镜像等其他模式也可能盖住画面。
 
-问：仪表台没有画面？
-答：1) 确认模组已启用；2) 确认 CabPlay 程序正在运行；
-    3) 确认 CabPlay-Display 贴图已复制到正确位置。
+2) 平板和卡车屏的贴合方式
+   两者共用同一张画面，只有一边能完全贴合。
+   设置 › 显示与亮度 › 车内显示 › 「平板画面」里选择让平板还是卡车屏贴合。
+   拆掉平板后几秒钟会自动切回卡车屏的格式。
 
-问：画面黑屏/花屏？
-答：确认 CabPlay-Display 里的 .dds 和 .tobj 是当前 CabPlay 版本配套的，
-    不要混用旧版本贴图。
+3) 和其它「车机」插件冲突
+   WestPlay / 百步地图车机版 这类插件也接管导航屏。
+   同时开启时，平板和卡车屏会一起变黑。
+   解决：把游戏目录 bin\win_x64\plugins\westplay.dll 改名为 westplay.dll.off，
+   只保留 cabplay.dll。
 
-问：游戏崩溃？
-答：确认 ETS2 版本与模组匹配；先禁用其它模组逐个排查冲突。
-
-六、关于「本地模组」
+六、常见问题排查
 --------------------------------------------------
-「本地模组」指的是：直接以文件夹形式放进 mod 目录，不需要打包成 .scs。
-优点：改一下就能立刻生效，方便调试。
-缺点：只在本机有效，换电脑或分享给别人时需要重新复制文件夹。
+问：平板和卡车导航屏一起黑？
+答：1) 确认 CabPlay 是 1.24.1（插件 v1.12.29）；
+    2) 关掉 WestPlay 之类同样接管导航屏的插件；
+    3) 平板切到导航模式，别用 GPS info；
+    4) 看 bin\win_x64\plugins\cabplay.log，正常时应有：
+         Accessory display shows the navigation ...
+         Navigation tablet: an accessory display shows the navigation – tablet format
+       没有这两行，带上日志去官方 issue 反馈。
+
+问：平板画面被拉伸 / 裁掉一块？
+答：见上面「平板画面」设置，选贴合的那一边。
+
+问：中文播报没有生效？
+答：1) 必须用 CabPlayVoice.exe 启动；
+    2) 看 patch-log.txt 是否「补丁已应用」；
+    3) 完全退出 CabPlay 再启动。
+
+问：官方更新后中文没了？
+答：用启动器再启动一次，它会自动重新打补丁；
+    如果提示「需要重新适配」，把 patch-log.txt 发出来。
+
+七、还原成官方原版
+--------------------------------------------------
+把 CabPlay\resources\app.asar.bak（或 app.asar.1.24.1.bak）
+改名回 app.asar 即可。
