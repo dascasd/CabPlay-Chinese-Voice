@@ -456,15 +456,23 @@ async function main() {
     if (r.changed) { changedCount++; changedFiles[p.file] = true; }
   }
 
-  // 需要新增进 asar 的文件：已经存在就跳过
-  const additions = new Map();
+  // 需要写进 asar 的页面文件：不存在则新增，存在且内容不同则替换，内容相同才跳过。
+  // （早先只做「存在就跳过」，导致页面更新后永远打不进去。）
+  const additions = new Map();   // 目录里还没有的文件
+  const overrides = {};          // 已存在但内容需要更新的文件
   for (const spec of ADD) {
     try {
-      if (getFile(a, spec.file)) continue; // 已加过
-      additions.set(spec.file, fs.readFileSync(path.join(PATCH_DIR, spec.dataFile)));
+      const buf = fs.readFileSync(path.join(PATCH_DIR, spec.dataFile));
+      const existing = getFile(a, spec.file);
+      if (existing) {
+        if (Buffer.compare(Buffer.from(existing), buf) === 0) continue; // 内容一致
+        overrides[spec.file] = buf;
+      } else {
+        additions.set(spec.file, buf);
+      }
       changedCount++;
     } catch (e) {
-      failed.push(spec.file + '（读取新增文件失败）: ' + e.message);
+      failed.push(spec.file + '（读取页面文件失败）: ' + e.message);
     }
   }
 
@@ -488,13 +496,14 @@ async function main() {
 
   if (dryRun) {
     console.log('将修改 ' + changedCount + ' 处（dry-run，未写盘）: ' +
-      Object.keys(changedFiles).concat(Array.from(additions.keys())).join(', '));
+      Object.keys(changedFiles).concat(Array.from(additions.keys())).concat(Object.keys(overrides)).join(', '));
     process.exit(0);
   }
 
   // 组装新 asar
   const replacement = {};
   for (const f of Object.keys(texts)) replacement[f] = Buffer.from(texts[f], 'utf8');
+  for (const f of Object.keys(overrides)) replacement[f] = overrides[f];
   const out = packAsar(a, replacement, additions);
 
   // 写盘前自检：新 asar 必须能被解析、版本一致、中文标记在
@@ -505,6 +514,7 @@ async function main() {
     if (!isPatchedFile(out)) throw new Error('补丁标记缺失');
     if (!getFile(v, 'ui/app.js')) throw new Error('ui/app.js 丢失');
     for (const rel of additions.keys()) if (!getFile(v, rel)) throw new Error(rel + ' 未写入');
+    for (const rel of Object.keys(overrides)) if (!getFile(v, rel)) throw new Error(rel + ' 未更新');
   } catch (e) {
     console.error('自检失败，已放弃写盘（原有文件未改动）: ' + e.message);
     process.exit(9);
