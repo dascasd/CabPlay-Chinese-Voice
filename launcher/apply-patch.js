@@ -287,9 +287,19 @@ insert('ui/i18n-zh-hant.js', 'window.CarI18nZhHant = function (translate) {', 'a
 insert('ui/i18n-zh-hant.js', '    "Bitte rechts einordnen.":', 'after', 'i18n-exact-hant.txt');
 insert('ui/i18n-zh-hant.js', '  const SENTENCES = [', 'after', 'i18n-sent-hant.txt');
 
+// 补丁数据一律按 LF 处理。
+// 否则 Git 在 Windows 上检出成 CRLF 时，asm 内容（已归一化为 LF）永远匹配不上，
+// 第二次运行会误判成"锚点找不到 / 需要重新适配"。
+function readData(name) {
+  let s = fs.readFileSync(path.join(PATCH_DIR, name), 'utf8');
+  s = s.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  if (!s.endsWith('\n')) s += '\n'; // 必须换行结尾，否则插入后会和下一行粘连
+  return s;
+}
+
 function applyPatch(content, p) {
   if (p.kind === 'replace') {
-    const to = p.dataFile ? fs.readFileSync(path.join(PATCH_DIR, p.dataFile), 'utf8') : p.to;
+    const to = p.dataFile ? readData(p.dataFile) : p.to;
     if (content.includes(p.from)) {
       const out = content.split(p.from).join(to);
       return { ok: true, out: out, changed: out !== content };
@@ -298,8 +308,7 @@ function applyPatch(content, p) {
     return { ok: false, why: 'not found: ' + p.from.slice(0, 60) };
   }
 
-  let data = fs.readFileSync(path.join(PATCH_DIR, p.dataFile), 'utf8');
-  if (!data.endsWith('\n')) data += '\n'; // 必须换行结尾，否则插入后会和下一行粘连
+  const data = readData(p.dataFile);
 
   if (p.kind === 'insert') {
     if (content.includes(data.trim().slice(0, 60))) return { ok: true, out: content, changed: false, skipped: true };
