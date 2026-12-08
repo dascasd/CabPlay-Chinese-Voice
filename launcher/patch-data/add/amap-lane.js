@@ -50,17 +50,16 @@
   // ---------------------------------------------------------------- 浏览器预览用的样例数据
   function demoState() {
     const road = [];
-    for (let i = 0; i <= 60; i++) road.push([Math.sin(i / 22) * 14, i * 4]);
+    for (let i = 0; i <= 60; i++) {
+      const a = i * 4;
+      road.push([Math.sin(i / 22) * 14, a]);
+    }
     return {
-      road: road,
+      road,
       lanes: { lane: 1, own: 3, pos: 0.1 },
-      advice: { lanes: 3, mask: 0b110, lane: 1, dist: 180 },
-      nav: { active: true, arrow: '<span class="turn k-turn">右</span>', dist: '180 米', road: '前方路口右转 · 进入 G2 京沪高速' },
-      net: [
-        { p: [-120, 250, 120, 250], l: 1, r: 1 },
-        { p: [72, -60, 72, 240], l: 1, r: 1 },
-        { p: [-72, 40, -72, 240], l: 1, r: 1 }
-      ]
+      advice: { lanes: 3, mask: 0b010, lane: 1, dist: 180 },
+      nav: { active: true, arrow: '', dist: '180 米', road: '沿 G2 京沪高速 直行' },
+      net: null,
     };
   }
   if (standalone) {
@@ -106,20 +105,6 @@
     return SVG_HEAD + '<path class="a" d="' + (PATH[kind] || PATH.straight) + '"/></svg>';
   }
 
-  // 从 CabPlay 的转向图标 HTML 里认出方向。
-  // 标记形如 <span class="turn k-turn mirror">（镜像 = 左转），见 ui/app.js 的 arrowIcon()。
-  function turnSide(html) {
-    if (!html) return 'straight';
-    const m = /k-([a-z-]+)/.exec(html);
-    const kind = m ? m[1] : '';
-    const mirrored = /mirror/.test(html);
-    if (kind === 'turn' || kind === 'slight' || kind === 'sharp' || kind === 'merge' || kind === 'uturn') {
-      return mirrored ? 'left' : 'right';
-    }
-    if (kind === 'roundabout' || kind === 'exit' || kind === 'fork') return mirrored ? 'left' : 'right';
-    return 'straight';
-  }
-
   // ---------------------------------------------------------------- 车道面板
   function adviceOf(s) {
     const ad = s && s.advice;
@@ -133,18 +118,14 @@
     const ad = adviceOf(state);
     if (!ad) { elLanes.classList.add('hidden'); return; }
 
-    // 车道箭头跟随下一次转向：左转 ← / 右转 → / 直行 ↑
-    const side = turnSide(state && state.nav && state.nav.arrow);
-    const turnKind = side === 'left' ? 'left' : side === 'right' ? 'right' : 'straight';
-
-    const key = ad.lanes + '|' + ad.mask + '|' + ad.cur + '|' + Math.round((ad.dist || 0) / 25) + '|' + turnKind;
+    const key = ad.lanes + '|' + ad.mask + '|' + ad.cur + '|' + Math.round((ad.dist || 0) / 25);
     if (key !== lastPanelKey) {
       lastPanelKey = key;
       let html = '';
       for (let i = 0; i < ad.lanes; i++) {
         // mask = -1（没有建议数据）时全部视为可走
         const usable = ad.mask === -1 ? true : !!((ad.mask >> i) & 1);
-        const kind = ad.arrows && ad.arrows[i] ? ad.arrows[i] : (usable ? turnKind : 'straight');
+        const kind = ad.arrows && ad.arrows[i] ? ad.arrows[i] : 'straight';
         html += '<div class="lane' + (usable ? ' on' : '') + (i === ad.cur ? ' cur' : '') + '">' + arrowSvg(kind) + '</div>';
       }
       elLanes.innerHTML = '<div class="cap"></div>' + html;
@@ -228,27 +209,6 @@
     const cam = { cx: w / 2, cy: h * 0.66, ppm: Math.max(2, Math.min(9, h / 82)) };
     const lanes = ad ? ad.lanes : (state.lanes && state.lanes.own) || 3;
     const roadHalf = (lanes * LANE_W) / 2;
-
-    // ---- 周边路网（state.net）：世界坐标折线，l/r 为中线两侧的车道数
-    if (state && Array.isArray(state.net)) {
-      let budget = 24000; // 点数护栏：路网过大时只画前面的，避免掉帧
-      ctx.lineCap = 'butt';
-      for (const r of state.net) {
-        if (budget <= 0) break;
-        if (!r || !Array.isArray(r.p) || r.p.length < 4) continue;
-        budget -= r.p.length;
-        const half = Math.max(1, ((Number(r.l) || 1) + (Number(r.r) || 1)) * LANE_W * 0.5);
-        ctx.strokeStyle = 'rgba(116,136,166,.32)';
-        ctx.lineWidth = Math.max(1.5, Math.min(30, half * 2 * cam.ppm));
-        const np = new Path2D();
-        for (let i = 0; i + 1 < r.p.length; i += 2) {
-          const q = project(f, r.p[i], r.p[i + 1], cam);
-          if (i === 0) np.moveTo(q[0], q[1]); else np.lineTo(q[0], q[1]);
-        }
-        ctx.stroke(np);
-      }
-      ctx.lineCap = 'round';
-    }
 
     // 车后方补一小段，免得路面像从车头才开始
     const behind = [road[0][0] - f.fx * 26, road[0][1] - f.fz * 26];
@@ -345,22 +305,6 @@
     ctx.lineTo(cam.cx - 5, cam.cy - vh + 15);
     ctx.closePath();
     ctx.fill();
-
-    // ---- 车速（右下角）
-    const spd = telemetry && Number.isFinite(Number(telemetry.speedKmh)) ? Math.round(Number(telemetry.speedKmh)) : null;
-    if (spd != null) {
-      const bw = 96, bh = 52, bx = w - bw - 16, by = h - bh - 16;
-      ctx.fillStyle = 'rgba(12,20,32,.78)';
-      roundRect(bx, by, bw, bh, 12);
-      ctx.fill();
-      ctx.fillStyle = '#eaf1ff';
-      ctx.textAlign = 'center';
-      ctx.font = '700 26px "Microsoft YaHei", sans-serif';
-      ctx.fillText(String(spd), bx + bw / 2, by + 34);
-      ctx.fillStyle = '#8b9bb0';
-      ctx.font = '11px "Microsoft YaHei", sans-serif';
-      ctx.fillText('km/h', bx + bw / 2, by + 46);
-    }
   }
 
   // ---------------------------------------------------------------- 主循环
